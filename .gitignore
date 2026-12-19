@@ -1,0 +1,39 @@
+# Volumes médicos brutos e caches temporários (nunca subir para o GitHub ou pacote INPI)
+data/raw/
+*.nii
+*.nii.gz
+*.trk
+*.trk.gz
+*.pdf
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Node / Vite
+node_modules/
+web/node_modules/
+web/dist/
+.DS_Store
+
+# Variáveis de ambiente locais (nunca commitar chaves/segredos locais)
+.env
+.env.*
+!.env.example
+web/.env
+web/.env.*
+!web/.env.example
+
+# Documentos internos de registro INPI, design e geradores Python locais
+# (barra inicial protege apenas a raiz — mantém web/public/data/ e web/src/data/ intactos)
+/INPI_CHECKLIST.md
+/DESIGN.md
+/scripts/
+/data/
+/*.zip
+
+# Firebase CLI local
+.firebase/
+firebase-debug.log*

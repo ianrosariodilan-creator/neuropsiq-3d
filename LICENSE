@@ -1,0 +1,25 @@
+Copyright (c) 2026 Ian Dilan Soares do Rosário.
+Todos os direitos reservados.
+Orientação acadêmica: Prof. MSc. Thiago Rodrigues.
+
+Este repositório e o software NeuroPsiq 3D (inicialmente disponibilizado sob o
+título "Atlas Saúde Mental" em https://ianrosariodilan-creator.github.io/atlas-saude-mental/,
+abrangendo https://ianrosariodilan-creator.github.io/neuropsiq-3d/ ou domínio
+próprio que venha a substituí-lo) são protegidos pela Lei nº 9.610/1998
+(Lei de Direitos Autorais) e pela Lei nº 9.609/1998 (Lei do Software).
+
+Nenhuma licença é concedida para copiar, modificar, redistribuir ou hospedar
+este código ou seu conteúdo, no todo ou em parte, sem autorização prévia e por
+escrito do autor. O uso institucional depende de licença contratada com o autor.
+
+Os dados científicos de referência de terceiros permanecem sob suas licenças
+originais:
+- CerebrA (Manera et al., 2020) — Licença CC0 1.0
+- CIT168 Reinforcement Learning Atlas v1.1.0 (Pauli, Nili & Tyszka, 2018) — Licença CC BY 4.0
+- Harvard Ascending Arousal Network Atlas v2.0 (Edlow et al.) — Licença CC0 1.0
+- MNI-ICBM152 2009b/c Nonlinear Templates (Fonov et al., 2009/2011) — Domínio Público / Open Academic Template
+- HCP1065 Population-Averaged Tractography (Yeh et al., 2018) — Open Data
+
+Termos de Uso: https://ianrosariodilan-creator.github.io/atlas-saude-mental/termos.html
+(ou ./termos.html na aplicação publicada)
+Contato: ianrosariodilan@gmail.com

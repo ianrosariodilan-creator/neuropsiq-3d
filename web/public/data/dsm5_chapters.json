@@ -1,0 +1,754 @@
+{
+  "pathwayPalette": {
+    "dopamine": "#F59E0B",
+    "serotonin": "#3B82F6",
+    "noradrenaline": "#10B981",
+    "glutamate_excitatory": "#EF4444",
+    "gaba_inhibitory": "#8B5CF6",
+    "hpa_endocrine": "#EC4899"
+  },
+  "chapters": [
+    {
+      "id": "ch_esquizofrenia_psicoticos",
+      "number": 2,
+      "title": "Cap. 2 — Espectro da Esquizofrenia e Outros Psicóticos",
+      "submodules": [
+        {
+          "id": "esquizofrenia",
+          "label": "Esquizofrenia",
+          "structures": [
+            "vta",
+            "accumbens",
+            "dlpfc",
+            "vmpfc",
+            "ofc",
+            "snc",
+            "caudate",
+            "putamen",
+            "hypothalamus",
+            "pituitary",
+            "hippocampus",
+            "amygdala",
+            "thalamus"
+          ],
+          "pathways": [
+            {
+              "name": "Mesolímbica (↑ Positivos)",
+              "nodes": [
+                "vta",
+                "accumbens"
+              ],
+              "type": "dopamine",
+              "activity": "hyper"
+            },
+            {
+              "name": "Mesocortical (↓ Negativos/Cognitivos)",
+              "nodes": [
+                "vta",
+                "vmpfc",
+                "dlpfc"
+              ],
+              "type": "dopamine",
+              "activity": "hypo"
+            },
+            {
+              "name": "Nigroestriatal (SEP / Típicos)",
+              "nodes": [
+                "snc",
+                "caudate",
+                "putamen"
+              ],
+              "type": "dopamine",
+              "activity": "normal"
+            },
+            {
+              "name": "Tuberoinfundibular (Freio Dopaminérgico D2)",
+              "nodes": [
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "dopamine",
+              "activity": "normal",
+              "parallelOffset": -1,
+              "typeLabel": "Via Dopaminérgica (Freio Tônico D2)"
+            },
+            {
+              "name": "Ativação Hipotálamo → Hipófise (↑ Produção de Prolactina)",
+              "nodes": [
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "hpa_endocrine",
+              "activity": "normal",
+              "hiddenWhenBasal": true,
+              "parallelOffset": 1,
+              "typeLabel": "Eixo Neuroendócrino (Prolactina)"
+            },
+            {
+              "name": "Hipofunção NMDA Córtico-Tronco",
+              "nodes": [
+                "dlpfc",
+                "hippocampus",
+                "vta"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hypo"
+            }
+          ]
+        },
+        {
+          "id": "catatonia",
+          "label": "Catatonia (e Diferencial com Delirium)",
+          "structures": [
+            "ofc",
+            "vmpfc",
+            "acc",
+            "motor_sma",
+            "dlpfc",
+            "hippocampus",
+            "caudate",
+            "putamen",
+            "gpi",
+            "gpe",
+            "stn",
+            "thalamus"
+          ],
+          "pathways": [
+            {
+              "name": "Alça Motora (Déficit GABA-A)",
+              "nodes": [
+                "motor_sma",
+                "putamen",
+                "gpi",
+                "thalamus",
+                "motor_sma"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_bipolar",
+      "number": 3,
+      "title": "Cap. 3 — Transtorno Bipolar e Relacionados",
+      "submodules": [
+        {
+          "id": "tab",
+          "label": "Transtorno Afetivo Bipolar (TAB)",
+          "structures": [
+            "vmpfc",
+            "ofc",
+            "acc",
+            "amygdala",
+            "hippocampus",
+            "accumbens",
+            "caudate",
+            "vta",
+            "hypothalamus",
+            "raphe",
+            "lc"
+          ],
+          "pathways": [
+            {
+              "name": "Desconexão Frontolímbica",
+              "nodes": [
+                "vmpfc",
+                "acc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo"
+            },
+            {
+              "name": "Circuito de Recompensa / Energia",
+              "nodes": [
+                "vta",
+                "accumbens",
+                "caudate"
+              ],
+              "type": "dopamine",
+              "activity": "hyper"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_depressivos",
+      "number": 4,
+      "title": "Cap. 4 — Transtornos Depressivos",
+      "submodules": [
+        {
+          "id": "tdm",
+          "label": "Transtorno Depressivo Maior (TDM)",
+          "structures": [
+            "dlpfc",
+            "vmpfc",
+            "ofc",
+            "acc",
+            "hippocampus",
+            "amygdala",
+            "insula",
+            "accumbens",
+            "caudate",
+            "thalamus",
+            "vta",
+            "vep",
+            "raphe",
+            "lc",
+            "hypothalamus",
+            "pituitary"
+          ],
+          "pathways": [
+            {
+              "name": "Via Serotoninérgica (↓)",
+              "nodes": [
+                "raphe",
+                "hippocampus",
+                "acc",
+                "vmpfc"
+              ],
+              "type": "serotonin",
+              "activity": "hypo"
+            },
+            {
+              "name": "Via Noradrenérgica (↓)",
+              "nodes": [
+                "lc",
+                "amygdala",
+                "dlpfc"
+              ],
+              "type": "noradrenaline",
+              "activity": "hypo"
+            },
+            {
+              "name": "Via Mesolímbica (↓ Anedonia)",
+              "nodes": [
+                "vta",
+                "accumbens",
+                "vep"
+              ],
+              "type": "dopamine",
+              "activity": "hypo"
+            },
+            {
+              "name": "Eixo HHA (↑ Cortisol / ↓ BDNF)",
+              "nodes": [
+                "amygdala",
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "hpa_endocrine",
+              "activity": "hyper"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_ansiedade",
+      "number": 5,
+      "title": "Cap. 5 — Transtornos de Ansiedade",
+      "futureExpansionNote": "Estrutura preparada para Transtorno de Pânico e Fobias",
+      "submodules": [
+        {
+          "id": "tag",
+          "label": "Transtorno de Ansiedade Generalizada (TAG)",
+          "structures": [
+            "amygdala",
+            "vmpfc",
+            "dlpfc",
+            "acc",
+            "insula",
+            "thalamus",
+            "caudate",
+            "hippocampus",
+            "hypothalamus",
+            "pituitary",
+            "raphe",
+            "lc"
+          ],
+          "pathways": [
+            {
+              "name": "Freio Frontolímbico (↓)",
+              "nodes": [
+                "vmpfc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo"
+            },
+            {
+              "name": "Alça da Preocupação",
+              "nodes": [
+                "dlpfc",
+                "caudate",
+                "thalamus",
+                "dlpfc"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hyper",
+              "typeLabel": "Circuito Misto CSTC (Glutamato / GABA)"
+            },
+            {
+              "name": "Projeção Serotoninérgica",
+              "nodes": [
+                "raphe",
+                "amygdala",
+                "vmpfc"
+              ],
+              "type": "serotonin",
+              "activity": "hypo"
+            },
+            {
+              "name": "Projeção Noradrenérgica",
+              "nodes": [
+                "lc",
+                "amygdala",
+                "dlpfc"
+              ],
+              "type": "noradrenaline",
+              "activity": "hyper"
+            },
+            {
+              "name": "Eixo HPA (CRF + AVP → Cortisol ↑)",
+              "nodes": [
+                "amygdala",
+                "hippocampus",
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "hpa_endocrine",
+              "activity": "hyper"
+            }
+          ],
+          "futureExpansionNote": "Estrutura preparada para Transtorno de Pânico e Fobias"
+        }
+      ]
+    },
+    {
+      "id": "ch_toc",
+      "number": 6,
+      "title": "Cap. 6 — Transtorno Obsessivo-Compulsivo e Relacionados",
+      "submodules": [
+        {
+          "id": "toc",
+          "label": "Transtorno Obsessivo-Compulsivo (TOC — Alça CSTC)",
+          "structures": [
+            "ofc",
+            "vmpfc",
+            "acc",
+            "caudate",
+            "putamen",
+            "gpi",
+            "gpe",
+            "stn",
+            "snr",
+            "thalamus",
+            "raphe",
+            "accumbens",
+            "vta",
+            "amygdala"
+          ],
+          "pathways": [
+            {
+              "name": "CSTC — Via Direta (Hiperativa)",
+              "nodes": [
+                "ofc",
+                "caudate",
+                "gpi",
+                "thalamus",
+                "ofc"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hyper",
+              "typeLabel": "Circuito Misto CSTC (Glutamato / GABA)"
+            },
+            {
+              "name": "CSTC — Via Indireta (Hipoativa)",
+              "nodes": [
+                "caudate",
+                "gpe",
+                "stn",
+                "gpi",
+                "thalamus"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Circuito Misto CSTC (Glutamato / GABA)"
+            },
+            {
+              "name": "Modulação Serotoninérgica",
+              "nodes": [
+                "raphe",
+                "ofc"
+              ],
+              "type": "serotonin",
+              "activity": "hypo",
+              "typeLabel": "Projeção Serotoninérgica Ascendente (Rafe → COF)"
+            },
+            {
+              "name": "Modulação Serotoninérgica Estriatal (Rafe → Caudado)",
+              "nodes": [
+                "raphe",
+                "caudate"
+              ],
+              "type": "serotonin",
+              "activity": "hypo",
+              "typeLabel": "Projeção Serotoninérgica Ascendente (Rafe → Caudado)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_disruptivos_impulsos_conduta",
+      "number": 15,
+      "title": "Cap. 15 — Transtornos Disruptivos, do Controle de Impulsos e da Conduta",
+      "submodules": [
+        {
+          "id": "tei_tod",
+          "label": "TEI (Agressividade Reativa) e TOD",
+          "structures": [
+            "amygdala",
+            "vmpfc",
+            "ofc",
+            "acc",
+            "insula",
+            "accumbens",
+            "exa",
+            "pag",
+            "raphe"
+          ],
+          "pathways": [
+            {
+              "name": "Falha de Controle Top-Down",
+              "nodes": [
+                "vmpfc",
+                "ofc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo"
+            },
+            {
+              "name": "Circuito de Ameaça (↑)",
+              "nodes": [
+                "amygdala",
+                "pag"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hyper"
+            },
+            {
+              "name": "Regulação Afetiva (CPFvm/CCA ↔ Amígdala/Ínsula)",
+              "nodes": [
+                "vmpfc",
+                "acc",
+                "insula",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo"
+            },
+            {
+              "name": "Modulação Serotoninérgica (↓)",
+              "nodes": [
+                "raphe",
+                "vmpfc",
+                "amygdala"
+              ],
+              "type": "serotonin",
+              "activity": "hypo"
+            }
+          ]
+        },
+        {
+          "id": "tc",
+          "label": "Transtorno de Conduta (TC)",
+          "structures": [
+            "amygdala",
+            "insula",
+            "vmpfc",
+            "ofc",
+            "acc",
+            "accumbens",
+            "pag"
+          ],
+          "pathways": [
+            {
+              "name": "Hipo-reatividade Empatia/Medo — Perfil LPE/CU (↓)",
+              "nodes": [
+                "amygdala",
+                "insula",
+                "vmpfc"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Subtipo Frio-Insensível (CU / LPE — Agressão Instrumental)"
+            },
+            {
+              "name": "Processamento Recompensa/Punição",
+              "nodes": [
+                "ofc",
+                "vmpfc",
+                "accumbens"
+              ],
+              "type": "dopamine",
+              "activity": "hypo",
+              "typeLabel": "Circuito Cortico-Estriatal de Recompensa (Glu / Modulação DA)"
+            },
+            {
+              "name": "Saída Efetora Reativa/Impulsiva (Amígdala → PAG) (↑)",
+              "nodes": [
+                "amygdala",
+                "pag"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hyper",
+              "typeLabel": "Subtipo Reativo/Impulsivo (Sem LPE ou Comórbido com TEI/TOD)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_substancias_aditivos",
+      "number": 16,
+      "title": "Cap. 16 — Transtornos Relacionados a Substâncias e Aditivos",
+      "submodules": [
+        {
+          "id": "recompensa_craving",
+          "label": "Ciclo da Adicção e Substâncias Psicoativas",
+          "structures": [
+            "vta",
+            "snc",
+            "accumbens",
+            "vep",
+            "exa",
+            "caudate",
+            "putamen",
+            "ofc",
+            "vmpfc",
+            "dlpfc",
+            "acc",
+            "hippocampus",
+            "amygdala",
+            "insula",
+            "lc"
+          ],
+          "pathways": [
+            {
+              "name": "1. Mesolímbica (Intoxicação / DA)",
+              "nodes": [
+                "vta",
+                "accumbens",
+                "vep"
+              ],
+              "type": "dopamine",
+              "activity": "hyper"
+            },
+            {
+              "name": "2. Estresse / Abstinência",
+              "nodes": [
+                "lc",
+                "exa",
+                "amygdala"
+              ],
+              "type": "noradrenaline",
+              "activity": "hyper"
+            },
+            {
+              "name": "3. Espiral do Hábito — Recrutamento Dopaminérgico Dorsal (NAc ⊣ VTA/SNc → Caudado/Putâmen)",
+              "nodes": [
+                "accumbens",
+                "vta",
+                "snc",
+                "caudate",
+                "putamen"
+              ],
+              "type": "dopamine",
+              "activity": "hyper",
+              "typeLabel": "Espiral Estriato-Nigro-Estriatal Mista (GABA ⊣ VTA/SNc → DA)"
+            },
+            {
+              "name": "4. Disparo Glutamatérgico por Gatilhos / Craving (↑ Glutamato → NAc)",
+              "nodes": [
+                "hippocampus",
+                "amygdala",
+                "insula",
+                "ofc",
+                "accumbens"
+              ],
+              "type": "glutamate_excitatory",
+              "activity": "hyper"
+            },
+            {
+              "name": "5. Hipofrontalidade Executiva — Perda do Freio Top-Down (↓ CPF → Interneurônios GABA)",
+              "nodes": [
+                "dlpfc",
+                "vmpfc",
+                "acc",
+                "accumbens"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Controle Top-Down Cortico-Estriatal (Glu → Interneurônios GABA)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch_personalidade",
+      "number": 18,
+      "title": "Cap. 18 — Transtornos da Personalidade",
+      "submodules": [
+        {
+          "id": "borderline",
+          "label": "TP Borderline (Aprofundado)",
+          "structures": [
+            "amygdala",
+            "dlpfc",
+            "vmpfc",
+            "ofc",
+            "acc",
+            "hippocampus",
+            "insula",
+            "accumbens",
+            "exa",
+            "hypothalamus",
+            "pituitary",
+            "raphe"
+          ],
+          "pathways": [
+            {
+              "name": "Controle Top-Down DLPFC/ACC ⊣ Amígdala (↓)",
+              "nodes": [
+                "dlpfc",
+                "acc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Controle Top-Down Cortico-Amigdaliano (Glu → Interneurônios GABA)"
+            },
+            {
+              "name": "Desconexão Frontolímbica (↑ Reatividade)",
+              "nodes": [
+                "vmpfc",
+                "acc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Controle Top-Down Cortico-Amigdaliano (Glu → Interneurônios GABA)"
+            },
+            {
+              "name": "Eixo HHA / Trauma Precoce",
+              "nodes": [
+                "amygdala",
+                "hippocampus",
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "hpa_endocrine",
+              "activity": "hyper"
+            },
+            {
+              "name": "Modulação Monoaminérgica e Impulsividade",
+              "nodes": [
+                "raphe",
+                "accumbens",
+                "vmpfc",
+                "amygdala"
+              ],
+              "type": "serotonin",
+              "activity": "hypo"
+            }
+          ]
+        },
+        {
+          "id": "outros_tp",
+          "label": "Mecanismos Compartilhados (Clusters A, B e C)",
+          "structures": [
+            "vmpfc",
+            "ofc",
+            "dlpfc",
+            "acc",
+            "amygdala",
+            "hippocampus",
+            "insula",
+            "accumbens",
+            "vta",
+            "raphe",
+            "lc",
+            "hypothalamus",
+            "pituitary"
+          ],
+          "pathways": [
+            {
+              "name": "Controle Frontolímbico e Regulação Emocional",
+              "nodes": [
+                "dlpfc",
+                "vmpfc",
+                "ofc",
+                "acc",
+                "amygdala"
+              ],
+              "type": "gaba_inhibitory",
+              "activity": "hypo",
+              "typeLabel": "Controle Top-Down Cortico-Amigdaliano (Glu → Interneurônios GABA)"
+            },
+            {
+              "name": "Projeção Serotoninérgica da Rafe (5-HT)",
+              "nodes": [
+                "raphe",
+                "amygdala",
+                "vmpfc"
+              ],
+              "type": "serotonin",
+              "activity": "hypo"
+            },
+            {
+              "name": "Projeção Noradrenérgica do Locus Coeruleus (NA)",
+              "nodes": [
+                "lc",
+                "amygdala",
+                "dlpfc"
+              ],
+              "type": "noradrenaline",
+              "activity": "hypo"
+            },
+            {
+              "name": "Recompensa e Processamento Social",
+              "nodes": [
+                "vta",
+                "accumbens",
+                "vmpfc",
+                "insula"
+              ],
+              "type": "dopamine",
+              "activity": "normal",
+              "typeLabel": "Circuito Mesocorticolímbico e Cortico-Insular (DA / Glu)"
+            },
+            {
+              "name": "Eixo HHA e Resposta ao Estresse",
+              "nodes": [
+                "amygdala",
+                "hippocampus",
+                "hypothalamus",
+                "pituitary"
+              ],
+              "type": "hpa_endocrine",
+              "activity": "hyper"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "version": "1.0",
+  "episodes": [
+    {
+      "id": "esquizofrenia",
+      "title": "Esquizofrenia — 4 Vias Dopaminérgicas e Típicos vs. Atípicos",
+      "shortTitle": "Esquizofrenia — 4 Vias Dopaminérgicas",
+      "chapterNumber": 2,
+      "chapterId": "ch_esquizofrenia_psicoticos",
+      "chapterLabel": "Cap. 2 — Espectro da Esquizofrenia e Outros Psicóticos",
+      "problemId": "ch_esquizofrenia_psicoticos",
+      "problemLabel": "Cap. 2 — Espectro da Esquizofrenia e Outros Psicóticos",
+      "primarySubmoduleId": "esquizofrenia",
+      "submoduleIds": [
+        "esquizofrenia"
+      ],
+      "durationSec": 105.6,
+      "clinicalEndSec": 100.8,
+      "episodeFile": "videos/esquizofrenia.json",
+      "audioFile": "videos/esquizofrenia_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 11
+    },
+    {
+      "id": "tab",
+      "title": "TAB — Desconexão Frontolímbica e Tratamento",
+      "shortTitle": "TAB — Gangorra Dopaminérgica e Estabilizadores",
+      "chapterNumber": 3,
+      "chapterId": "ch_bipolar",
+      "chapterLabel": "Cap. 3 — Transtorno Bipolar e Relacionados",
+      "problemId": "ch_bipolar",
+      "problemLabel": "Cap. 3 — Transtorno Bipolar e Relacionados",
+      "primarySubmoduleId": "tab",
+      "submoduleIds": [
+        "tab"
+      ],
+      "durationSec": 74.7,
+      "clinicalEndSec": 69.9,
+      "episodeFile": "videos/tab.json",
+      "audioFile": "videos/tab_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 9
+    },
+    {
+      "id": "tdm",
+      "title": "TDM — Circuitos em Curto e Tratamento",
+      "shortTitle": "TDM — Circuitos em Curto e Tratamento",
+      "chapterNumber": 4,
+      "chapterId": "ch_depressivos",
+      "chapterLabel": "Cap. 4 — Transtornos Depressivos",
+      "problemId": "ch_depressivos",
+      "problemLabel": "Cap. 4 — Transtornos Depressivos",
+      "primarySubmoduleId": "tdm",
+      "submoduleIds": [
+        "tdm"
+      ],
+      "durationSec": 78.4,
+      "clinicalEndSec": 73.6,
+      "episodeFile": "videos/tdm.json",
+      "audioFile": "videos/tdm_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 9
+    },
+    {
+      "id": "tag",
+      "title": "TAG — Neurobiologia, Corte Axial e Farmacologia",
+      "shortTitle": "TAG — Alarme, RM Axial e Farmacologia",
+      "chapterNumber": 5,
+      "chapterId": "ch_ansiedade",
+      "chapterLabel": "Cap. 5 — Transtornos de Ansiedade",
+      "problemId": "ch_ansiedade",
+      "problemLabel": "Cap. 5 — Transtornos de Ansiedade",
+      "primarySubmoduleId": "tag",
+      "submoduleIds": [
+        "tag"
+      ],
+      "durationSec": 136.05,
+      "clinicalEndSec": 136.05,
+      "episodeFile": "videos/tag.json",
+      "audioFile": "videos/tag_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 13
+    },
+    {
+      "id": "toc",
+      "title": "TOC — Alça CSTC e Tratamento",
+      "shortTitle": "TOC — Alça CSTC e Tratamento",
+      "chapterNumber": 6,
+      "chapterId": "ch_toc",
+      "chapterLabel": "Cap. 6 — Transtorno Obsessivo-Compulsivo e Relacionados",
+      "problemId": "ch_toc",
+      "problemLabel": "Cap. 6 — Transtorno Obsessivo-Compulsivo e Relacionados",
+      "primarySubmoduleId": "toc",
+      "submoduleIds": [
+        "toc"
+      ],
+      "durationSec": 61.07,
+      "clinicalEndSec": 61.07,
+      "episodeFile": "videos/toc.json",
+      "audioFile": "videos/toc_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 11
+    },
+    {
+      "id": "tei_tod_tc",
+      "title": "TEI, TOD e Transtorno de Conduta — Circuitos Opostos da Agressividade",
+      "shortTitle": "TEI, TOD e Conduta — Circuitos Opostos",
+      "chapterNumber": 15,
+      "chapterId": "ch_disruptivos_impulsos_conduta",
+      "chapterLabel": "Cap. 15 — Transtornos Disruptivos, do Controle de Impulsos e da Conduta",
+      "problemId": "ch_disruptivos_impulsos_conduta",
+      "problemLabel": "Cap. 15 — Transtornos Disruptivos, do Controle de Impulsos e da Conduta",
+      "primarySubmoduleId": "tei_tod",
+      "submoduleIds": [
+        "tei_tod",
+        "tc"
+      ],
+      "durationSec": 87.8,
+      "clinicalEndSec": 83.0,
+      "episodeFile": "videos/tei_tod_tc.json",
+      "audioFile": "videos/tei_tod_tc_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 8
+    },
+    {
+      "id": "tus",
+      "title": "TUS — Ciclo da Adicção em 3D e RM T1",
+      "shortTitle": "TUS — Ciclo da Adicção em 3D e RM T1",
+      "chapterNumber": 16,
+      "chapterId": "ch_substancias_aditivos",
+      "chapterLabel": "Cap. 16 — Transtornos Relacionados a Substâncias e Aditivos",
+      "problemId": "ch_substancias_aditivos",
+      "problemLabel": "Cap. 16 — Transtornos Relacionados a Substâncias e Aditivos",
+      "primarySubmoduleId": "recompensa_craving",
+      "submoduleIds": [
+        "recompensa_craving"
+      ],
+      "durationSec": 70.3,
+      "clinicalEndSec": 65.5,
+      "episodeFile": "videos/tus.json",
+      "audioFile": "videos/tus_narration.mp3",
+      "hasDtiRgb": false,
+      "chapterCount": 8
+    },
+    {
+      "id": "tpb_tpa",
+      "title": "TPB e TPA — Tractografia HCP1065 (DTI-RGB) em Direções Opostas",
+      "shortTitle": "TPB e TPA — Tractografia HCP1065 (DTI-RGB)",
+      "chapterNumber": 18,
+      "chapterId": "ch_personalidade",
+      "chapterLabel": "Cap. 18 — Transtornos da Personalidade",
+      "problemId": "ch_personalidade",
+      "problemLabel": "Cap. 18 — Transtornos da Personalidade",
+      "primarySubmoduleId": "borderline",
+      "submoduleIds": [
+        "borderline",
+        "outros_tp"
+      ],
+      "durationSec": 84.5,
+      "clinicalEndSec": 79.7,
+      "episodeFile": "videos/tpb_tpa.json",
+      "audioFile": "videos/tpb_tpa_narration.mp3",
+      "hasDtiRgb": true,
+      "chapterCount": 10
+    }
+  ]
+}

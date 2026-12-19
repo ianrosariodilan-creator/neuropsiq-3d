@@ -1,0 +1,806 @@
+import { resolveAsset } from '../utils/assets.js';
+import {
+  buildDailyReviewQueue,
+  getDailyReviewSummary,
+  getGlobalStructureMasteryMap,
+  getNextSrsIntervalDays,
+  recordBasesFlashcardOutcome,
+  recordBasesQuestionAnswer,
+  recordExamQuestionAnswer,
+  recordStructureSrsReview,
+} from '../utils/studyProgress.js';
+import { renderCircuitWatermarkHtml } from './circuitWatermark.js';
+import {
+  iconActivity,
+  iconBrainGrid,
+  iconCalendarCheck,
+  iconCheck,
+  iconChevronRight,
+  iconClose,
+  iconRotateCcw,
+} from './icons.js';
+import { soundEngine } from '../utils/soundEngine.js';
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatParagraphsHtml(text) {
+  return String(text || '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
+    .join('');
+}
+
+function normalizeQuestionOptions(q) {
+  if (Array.isArray(q?.options)) {
+    return q.options.map((opt) => ({
+      letter: String(opt?.letter || '').toUpperCase(),
+      text: opt?.text || '',
+    }));
+  }
+  if (q?.options && typeof q.options === 'object') {
+    return ['A', 'B', 'C', 'D'].map((letter) => ({
+      letter,
+      text: q.options[letter] || '',
+    }));
+  }
+  return [];
+}
+
+export class DailyReviewOverlay {
+  constructor(
+    rootEl,
+    {
+      onActivate3dTarget,
+      onClear3dTarget,
+      onViewDsmIn3D,
+      onProgressChanged,
+      onOpenChange,
+      onClose,
+      getMasteryHeatmapEnabled,
+      onToggleMasteryHeatmap,
+    } = {}
+  ) {
+    this.rootEl = rootEl;
+    this.onActivate3dTarget = onActivate3dTarget;
+    this.onClear3dTarget = onClear3dTarget;
+    this.onViewDsmIn3D = onViewDsmIn3D;
+    this.onProgressChanged = onProgressChanged;
+    this.onOpenChange = onOpenChange;
+    this.onClose = onClose;
+    this.getMasteryHeatmapEnabled = getMasteryHeatmapEnabled || (() => false);
+    this.onToggleMasteryHeatmap = onToggleMasteryHeatmap;
+
+    this.datasets = {};
+    this.isOpen = false;
+    this.is3dPeek = false;
+    this.queue = [];
+    this.currentIndex = 0;
+    this.completedCount = 0;
+    this.hitsCount = 0;
+    this.slicePhotoModality = 'opt3'; // 't1' | 'opt3'
+    this.sliceViewMode = 'photo'; // 'photo' | 'both' | 'diagram'
+    this.itemState = {
+      revealed: false,
+      answered: false,
+      selectedLetter: null,
+      isCorrect: null,
+    };
+
+    this._onKeyDown = (e) => {
+      if (!this.isOpen || e.key !== 'Escape') return;
+      e.preventDefault();
+      this.close();
+    };
+    document.addEventListener('keydown', this._onKeyDown);
+  }
+
+  setDatasets(datasets = {}) {
+    this.datasets = { ...this.datasets, ...datasets };
+  }
+
+  open({ includeNewStructures = false } = {}) {
+    this.queue = buildDailyReviewQueue({
+      ...this.datasets,
+      includeNewStructures,
+      maxItems: 15,
+    });
+    this.currentIndex = 0;
+    this.completedCount = 0;
+    this.hitsCount = 0;
+    this._resetItemState();
+    this.isOpen = true;
+    this.rootEl.hidden = false;
+    this._syncCurrentItemVisuals();
+    this._render();
+  }
+
+  close() {
+    if (!this.isOpen && this.rootEl.hidden) return;
+    this.isOpen = false;
+    this.is3dPeek = false;
+    this.queue = [];
+    this.rootEl.hidden = true;
+    this.rootEl.classList.remove('is-3d-peek');
+    this.rootEl.innerHTML = '';
+    this.onClear3dTarget?.();
+    this.onOpenChange?.({ isOpen: false, is3dPeek: false });
+    this.onClose?.();
+  }
+
+  dispose() {
+    document.removeEventListener('keydown', this._onKeyDown);
+    this.close();
+  }
+
+  _resetItemState() {
+    this.slicePhotoModality = Math.random() < 0.5 ? 't1' : 'opt3';
+    this.sliceViewMode = 'photo';
+    this.itemState = {
+      revealed: false,
+      answered: false,
+      selectedLetter: null,
+      isCorrect: null,
+    };
+  }
+
+  _syncCurrentItemVisuals() {
+    const item = this.queue[this.currentIndex] || null;
+    const is3d = Boolean(item && item.kind === 'structure3d');
+    this.is3dPeek = is3d;
+    this.rootEl.classList.toggle('is-3d-peek', is3d);
+    this.onOpenChange?.({ isOpen: this.isOpen, is3dPeek: is3d });
+
+    if (is3d) {
+      this.onActivate3dTarget?.(item, { revealed: this.itemState.revealed });
+    } else {
+      this.onClear3dTarget?.();
+    }
+  }
+
+  _advance() {
+    if (this.currentIndex + 1 < this.queue.length) {
+      this.currentIndex += 1;
+      this._resetItemState();
+      this._syncCurrentItemVisuals();
+      this._render();
+    } else {
+      this.currentIndex = this.queue.length;
+      this._resetItemState();
+      this._syncCurrentItemVisuals();
+      this._render();
+    }
+  }
+
+  _renderMasteryHeatmapBar({ compact = false } = {}) {
+    const enabled = Boolean(this.getMasteryHeatmapEnabled?.());
+    const allIds = Object.keys(this.datasets.centroids || {}).filter(
+      (id) => id !== 'cortex_glass' && id !== 'brainstem_ref'
+    );
+    const masteryMap = getGlobalStructureMasteryMap(allIds);
+    let mastered = 0;
+    let due = 0;
+    let unstudied = 0;
+    for (const status of masteryMap.values()) {
+      if (status === 'mastered') mastered += 1;
+      else if (status === 'due') due += 1;
+      else unstudied += 1;
+    }
+
+    return `
+      <div class="daily-mastery-panel ${compact ? 'is-compact' : ''}">
+        <div class="daily-mastery-head">
+          <label class="daily-mastery-toggle" for="daily-toggle-mastery-heatmap">
+            <input type="checkbox" id="daily-toggle-mastery-heatmap" ${enabled ? 'checked' : ''} />
+            <span class="daily-mastery-title">${iconBrainGrid({ size: 15 })} Mapa de Domínio 3D</span>
+          </label>
+          <span class="daily-mastery-state ${enabled ? 'is-on' : ''}">${enabled ? 'Ativo no 3D' : 'Colorir cérebro 3D'}</span>
+        </div>
+        <div class="daily-mastery-legend">
+          <span class="mastery-legend-item"><i class="mastery-dot is-mastered"></i>Dominada (${mastered})</span>
+          <span class="mastery-legend-item"><i class="mastery-dot is-due"></i>Revisar Hoje (${due})</span>
+          <span class="mastery-legend-item"><i class="mastery-dot is-unstudied"></i>Não Estudada (${unstudied})</span>
+        </div>
+        ${
+          !compact
+            ? `<button type="button" id="btn-daily-open-heatmap-3d" class="daily-mastery-view-btn">
+                ${iconBrainGrid({ size: 14 })} Ver Mapa no Cérebro 3D
+              </button>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  _renderShell(innerHtml, { title = 'Revisão Diária (5 min)', subtitle = 'Repetição espaçada integrada (3D + Questões + RM)' } = {}) {
+    if (this.is3dPeek) {
+      this.rootEl.innerHTML = `
+        <div class="exam-peek-bar">
+          <div class="exam-peek-info">
+            <strong>${escapeHtml(title)}</strong>
+            <span>Item ${this.currentIndex + 1} de ${this.queue.length} · Identifique a estrutura destacada no 3D</span>
+          </div>
+          <div class="exam-peek-actions">
+            <button type="button" id="btn-daily-close" class="exam-close-btn">${iconClose({ size: 14 })} Sair</button>
+          </div>
+        </div>
+        <div class="daily-peek-dock">
+          ${innerHtml}
+          ${this._renderMasteryHeatmapBar({ compact: true })}
+        </div>
+      `;
+    } else {
+      this.rootEl.innerHTML = `
+        ${renderCircuitWatermarkHtml({ variant: 'overlay' })}
+        <div class="exam-modal-card">
+          <div class="exam-modal-header">
+            <div>
+              <div class="exam-modal-kicker">${iconCalendarCheck({ size: 13 })} ${escapeHtml(subtitle)}</div>
+              <h2>${escapeHtml(title)}</h2>
+            </div>
+            <button type="button" id="btn-daily-close" class="exam-close-btn">${iconClose({ size: 14 })} Fechar</button>
+          </div>
+          <div class="exam-scroll-body">
+            ${this._renderMasteryHeatmapBar({ compact: false })}
+            ${innerHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    this.rootEl.querySelector('#btn-daily-close')?.addEventListener('click', () => {
+      this.close();
+    });
+    this.rootEl.querySelector('#daily-toggle-mastery-heatmap')?.addEventListener('change', (e) => {
+      this.onToggleMasteryHeatmap?.(Boolean(e.target.checked), { ensureStructures: Boolean(e.target.checked) });
+      const stateBadge = this.rootEl.querySelector('.daily-mastery-state');
+      if (stateBadge) {
+        stateBadge.textContent = e.target.checked ? 'Ativo no 3D' : 'Colorir cérebro 3D';
+        stateBadge.classList.toggle('is-on', Boolean(e.target.checked));
+      }
+    });
+    this.rootEl.querySelector('#btn-daily-open-heatmap-3d')?.addEventListener('click', () => {
+      this.onToggleMasteryHeatmap?.(true, { ensureStructures: true });
+      this.close();
+    });
+  }
+
+  _render() {
+    if (!this.isOpen) return;
+
+    if (this.queue.length === 0) {
+      const summary = getDailyReviewSummary();
+      this._renderShell(
+        `
+          <div class="daily-summary-grid">
+            <div class="daily-stat-card">
+              <div class="daily-stat-val">${summary.dueStructuresCount}</div>
+              <div class="daily-stat-label">Estruturas 3D pendentes</div>
+            </div>
+            <div class="daily-stat-card">
+              <div class="daily-stat-val">${summary.wrongDsmCount}</div>
+              <div class="daily-stat-label">Questões DSM-5-TR erradas</div>
+            </div>
+            <div class="daily-stat-card">
+              <div class="daily-stat-val">${summary.wrongBasesCount + summary.wrongFlashcardCount}</div>
+              <div class="daily-stat-label">Pranchas / Flashcards RM</div>
+            </div>
+          </div>
+          <div class="exam-feedback-banner is-correct">
+            <div class="exam-feedback-status">
+              <strong>${iconCheck({ size: 15 })} Revisão em dia!</strong>
+              <span>Você não tem pendências vencidas no momento.</span>
+            </div>
+          </div>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-train-new" class="exam-primary-btn">
+              ${iconActivity({ size: 14 })} Treinar +5 estruturas novas no 3D
+            </button>
+            <button type="button" id="btn-daily-done-close" class="mini-btn">Voltar ao Atlas</button>
+          </div>
+        `,
+        { title: 'Revisão Diária em Dia' }
+      );
+      this.rootEl.querySelector('#btn-daily-train-new')?.addEventListener('click', () => {
+        this.open({ includeNewStructures: true });
+      });
+      this.rootEl.querySelector('#btn-daily-done-close')?.addEventListener('click', () => {
+        this.close();
+      });
+      return;
+    }
+
+    if (this.currentIndex >= this.queue.length) {
+      const pct = Math.round((this.hitsCount / Math.max(1, this.completedCount)) * 100);
+      this._renderShell(
+        `
+          <div class="exam-feedback-banner is-correct">
+            <div class="exam-feedback-status">
+              <strong>${iconCheck({ size: 15 })} Sessão de Revisão Concluída</strong>
+              <span>${this.hitsCount} de ${this.completedCount} acertos (${pct}%)</span>
+            </div>
+          </div>
+          <p class="inspector-lead" style="margin-top:12px;">
+            As estruturas dominadas avançaram automaticamente na escada de repetição espaçada (1d → 3d → 7d → 15d → 30d), e os itens com erro foram reagendados.
+          </p>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-more-new" class="exam-primary-btn">
+              ${iconRotateCcw({ size: 14 })} Nova Rodada / Estruturas Novas
+            </button>
+            <button type="button" id="btn-daily-finish-close" class="mini-btn">Concluir e Voltar ao 3D</button>
+          </div>
+        `,
+        { title: 'Revisão Concluída' }
+      );
+      this.rootEl.querySelector('#btn-daily-more-new')?.addEventListener('click', () => {
+        this.open({ includeNewStructures: true });
+      });
+      this.rootEl.querySelector('#btn-daily-finish-close')?.addEventListener('click', () => {
+        this.close();
+      });
+      return;
+    }
+
+    const item = this.queue[this.currentIndex];
+    if (item.kind === 'structure3d') {
+      this._renderStructure3dItem(item);
+    } else if (item.kind === 'dsm_question') {
+      this._renderDsmQuestionItem(item);
+    } else if (item.kind === 'bases_question') {
+      this._renderBasesQuestionItem(item);
+    } else if (item.kind === 'bases_flashcard') {
+      this._renderBasesFlashcardItem(item);
+    }
+  }
+
+  _renderStructure3dItem(item) {
+    const nextDays = getNextSrsIntervalDays(item.sid, true);
+    const contextName = item.context?.submodule?.label || 'Exploração Anatômica';
+    const bodyHtml = !this.itemState.revealed
+      ? `
+        <div class="daily-peek-card">
+          <div class="daily-peek-meta">
+            <span class="pill pill-accent">Estrutura 3D · ${escapeHtml(contextName)}</span>
+            <span class="exam-counter-pill">${this.currentIndex + 1} / ${this.queue.length}</span>
+          </div>
+          <p class="daily-peek-prompt">Qual é o nome anatômico da estrutura destacada com <strong>???</strong> no cérebro 3D?</p>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-reveal-3d" class="exam-primary-btn">Revelar Resposta</button>
+          </div>
+        </div>
+      `
+      : `
+        <div class="daily-peek-card">
+          <div class="daily-peek-meta">
+            <span class="pill pill-accent">${escapeHtml(item.atlas)}</span>
+            <span class="exam-counter-pill">${this.currentIndex + 1} / ${this.queue.length}</span>
+          </div>
+          <h3 class="daily-peek-answer">${escapeHtml(item.name)}</h3>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-3d-miss" class="exam-primary-btn is-danger">Revisar Amanhã</button>
+            <button type="button" id="btn-daily-3d-hit" class="exam-primary-btn is-success">Dominada (Próxima em ${nextDays}d)</button>
+          </div>
+        </div>
+      `;
+
+    this._renderShell(bodyHtml, { title: 'Revisão 3D — Estrutura Agendada' });
+
+    this.rootEl.querySelector('#btn-daily-reveal-3d')?.addEventListener('click', () => {
+      this.itemState.revealed = true;
+      this.onActivate3dTarget?.(item, { revealed: true });
+      this._render();
+    });
+
+    const grade3d = (hit) => {
+      if (hit) soundEngine.playAnswerCorrect();
+      else soundEngine.playAnswerWrong();
+      recordStructureSrsReview(item.sid, hit, item.subId);
+      this.completedCount += 1;
+      if (hit) this.hitsCount += 1;
+      this.onProgressChanged?.();
+      this._advance();
+    };
+
+    this.rootEl.querySelector('#btn-daily-3d-miss')?.addEventListener('click', () => grade3d(false));
+    this.rootEl.querySelector('#btn-daily-3d-hit')?.addEventListener('click', () => grade3d(true));
+  }
+
+  _renderDsmQuestionItem(item) {
+    const q = item.question;
+    const { answered, selectedLetter, isCorrect } = this.itemState;
+    const optionsHtml = normalizeQuestionOptions(q)
+      .map(({ letter, text }) => {
+        const cls = ['exam-opt-wrap'];
+        if (answered) {
+          if (q.correctOption === letter) cls.push('is-correct-choice');
+          else if (selectedLetter === letter) cls.push('is-wrong-choice');
+        }
+        return `
+          <div class="${cls.join(' ')}">
+            <button type="button" class="exam-opt-btn" data-daily-letter="${letter}" ${answered ? 'disabled' : ''}>
+              <span class="exam-opt-letter">${letter}</span>
+              <span class="exam-opt-text">${escapeHtml(text)}</span>
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
+    const has3dLink =
+      (q.focusStructureIds?.length > 0) ||
+      Boolean(q.focusPathwayName) ||
+      Boolean(q.focusSubmoduleId);
+
+    const feedbackHtml = answered
+      ? `
+        <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}">
+          <div class="exam-feedback-status">
+            <strong>${isCorrect ? '✓ Correta — removida do Caderno de Erros' : `✕ Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
+          </div>
+        </div>
+        <div class="exam-justification-box">
+          <div class="exam-just-heading">Comentário Clínico</div>
+          <div class="exam-just-body">${formatParagraphsHtml(q.justification || q.explanation || '')}</div>
+        </div>
+        <div class="daily-review-actions">
+          ${has3dLink ? '<button type="button" id="btn-daily-view-3d" class="mini-btn">Ver Circuito no 3D</button>' : ''}
+          <button type="button" id="btn-daily-next" class="exam-primary-btn">Próximo Item ${iconChevronRight({ size: 14 })}</button>
+        </div>
+      `
+      : '';
+
+    this._renderShell(
+      `
+        <div class="exam-runner-head-right" style="margin-bottom:10px;">
+          <span class="pill pill-accent">${escapeHtml(item.exam?.title || 'DSM-5-TR')}</span>
+          <span class="exam-counter-pill">Item ${this.currentIndex + 1} de ${this.queue.length}</span>
+        </div>
+        <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
+        <div class="exam-options-list">${optionsHtml}</div>
+        ${feedbackHtml}
+      `
+    );
+
+    this.rootEl.querySelectorAll('.exam-opt-btn[data-daily-letter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.itemState.answered) return;
+        const letter = btn.dataset.dailyLetter;
+        const ok = letter === q.correctOption;
+        if (ok) soundEngine.playAnswerCorrect();
+        else soundEngine.playAnswerWrong();
+        recordExamQuestionAnswer({
+          examId: null,
+          questionId: q.id,
+          selectedLetter: letter,
+          isCorrect: ok,
+          isDynamicSession: true,
+          removeWrongOnCorrect: true,
+        });
+        this.itemState = {
+          revealed: true,
+          answered: true,
+          selectedLetter: letter,
+          isCorrect: ok,
+        };
+        this.completedCount += 1;
+        if (ok) this.hitsCount += 1;
+        this.onProgressChanged?.();
+        this._render();
+      });
+    });
+
+    this.rootEl.querySelector('#btn-daily-view-3d')?.addEventListener('click', () => {
+      this.close();
+      this.onViewDsmIn3D?.(q);
+    });
+    this.rootEl.querySelector('#btn-daily-next')?.addEventListener('click', () => this._advance());
+  }
+
+  _renderBasesQuestionItem(item) {
+    const q = item.question;
+    const sl = (this.datasets.basesSlicesAtlas?.slices || []).find((s) => s.id === q.sliceId) ||
+      (this.datasets.basesSlicesAtlas?.slices || [])[0];
+    const st = this.datasets.basesSlicesAtlas?.structures?.[q.targetAbk];
+    const isMental = q.type === 'mental';
+    const { answered, revealed, selectedLetter, isCorrect } = this.itemState;
+    const sliceRevealed = isMental ? revealed || answered : answered;
+
+    const sliceHtml = this._renderSliceHtml(sl, q.targetAbk, sliceRevealed ? st?.namePt || '' : '', {
+      lockedBeforeReveal: !sliceRevealed,
+    });
+
+    let interactionHtml = '';
+    if (!isMental) {
+      const optionsHtml = normalizeQuestionOptions(q)
+        .map(({ letter, text: optText }) => {
+          const cls = ['exam-opt-wrap'];
+          if (answered) {
+            if (q.correctOption === letter) cls.push('is-correct-choice');
+            else if (selectedLetter === letter) cls.push('is-wrong-choice');
+          }
+          return `
+            <div class="${cls.join(' ')}">
+              <button type="button" class="exam-opt-btn" data-daily-bletter="${letter}" ${answered ? 'disabled' : ''}>
+                <span class="exam-opt-letter">${letter}</span>
+                <span class="exam-opt-text">${escapeHtml(optText)}</span>
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      const fbHtml = answered
+        ? `
+          <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}">
+            <div class="exam-feedback-status">
+              <strong>${isCorrect ? '✓ Correta' : `✕ Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
+            </div>
+          </div>
+          <div class="exam-justification-box">
+            <div class="exam-just-heading">Gabarito Comentado</div>
+            <div class="exam-just-body">${formatParagraphsHtml(q.justification || q.explanation || '')}</div>
+          </div>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-next" class="exam-primary-btn">Próximo Item ${iconChevronRight({ size: 14 })}</button>
+          </div>
+        `
+        : '';
+
+      interactionHtml = `<div class="exam-options-list">${optionsHtml}</div>${fbHtml}`;
+    } else {
+      interactionHtml = !revealed
+        ? `
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-reveal-mental" class="exam-primary-btn">Ver Espelho de Resposta</button>
+          </div>
+        `
+        : `
+          <div class="bases-mental-answer-box">
+            <div class="exam-just-heading">Espelho de Resposta</div>
+            <div class="exam-just-body">${formatParagraphsHtml(q.mentalAnswer)}</div>
+          </div>
+          <div class="exam-justification-box">
+            <div class="exam-just-heading">Gabarito Comentado</div>
+            <div class="exam-just-body">${formatParagraphsHtml(q.explanation)}</div>
+          </div>
+          <div class="daily-review-actions">
+            <button type="button" id="btn-daily-bmental-miss" class="exam-primary-btn is-danger">Errei (manter revisão)</button>
+            <button type="button" id="btn-daily-bmental-hit" class="exam-primary-btn is-success">Acertei na cabeça</button>
+          </div>
+        `;
+    }
+
+    this._renderShell(
+      `
+        <div class="exam-runner-head-right" style="margin-bottom:10px;">
+          <span class="pill pill-accent">${escapeHtml(item.axis?.shortTitle || 'Prática Seccional MNI152')}</span>
+          <span class="exam-counter-pill">Item ${this.currentIndex + 1} de ${this.queue.length}</span>
+        </div>
+        <div class="bases-split-body">
+          ${sliceHtml}
+          <div class="bases-question-pane">
+            <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
+            <div class="bases-q-command">${escapeHtml(q.command || '')}</div>
+            ${interactionHtml}
+          </div>
+        </div>
+      `
+    );
+
+    this.rootEl.querySelectorAll('.exam-opt-btn[data-daily-bletter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.itemState.answered) return;
+        const letter = btn.dataset.dailyBletter;
+        const ok = letter === q.correctOption;
+        if (ok) soundEngine.playAnswerCorrect();
+        else soundEngine.playAnswerWrong();
+        recordBasesQuestionAnswer({
+          examId: null,
+          questionId: q.id,
+          answerValue: letter,
+          isCorrect: ok,
+          isDynamicSession: true,
+          removeWrongOnCorrect: true,
+        });
+        this.itemState = { revealed: true, answered: true, selectedLetter: letter, isCorrect: ok };
+        this.completedCount += 1;
+        if (ok) this.hitsCount += 1;
+        this.onProgressChanged?.();
+        this._render();
+      });
+    });
+
+    this.rootEl.querySelector('#btn-daily-reveal-mental')?.addEventListener('click', () => {
+      this.itemState.revealed = true;
+      this._render();
+    });
+
+    const gradeMental = (hit) => {
+      if (hit) soundEngine.playAnswerCorrect();
+      else soundEngine.playAnswerWrong();
+      recordBasesQuestionAnswer({
+        examId: null,
+        questionId: q.id,
+        answerValue: hit ? 'MENTAL_HIT' : 'MENTAL_MISS',
+        isCorrect: hit,
+        isDynamicSession: true,
+        removeWrongOnCorrect: true,
+      });
+      this.completedCount += 1;
+      if (hit) this.hitsCount += 1;
+      this.onProgressChanged?.();
+      this._advance();
+    };
+    this.rootEl.querySelector('#btn-daily-bmental-miss')?.addEventListener('click', () => gradeMental(false));
+    this.rootEl.querySelector('#btn-daily-bmental-hit')?.addEventListener('click', () => gradeMental(true));
+    this.rootEl.querySelector('#btn-daily-next')?.addEventListener('click', () => this._advance());
+    this._bindDailySliceEvents();
+  }
+
+  _renderBasesFlashcardItem(item) {
+    const st = item.structureInfo || {};
+    const { revealed } = this.itemState;
+    const sliceHtml = this._renderSliceHtml(item.slice, item.abk, revealed ? st.namePt || '' : '');
+
+    const cardBody = !revealed
+      ? `
+        <p class="inspector-lead">Identifique na prancha axial MNI152 a estrutura indicada pela <strong>seta vermelha</strong>.</p>
+        <div class="daily-review-actions">
+          <button type="button" id="btn-daily-fc-reveal" class="exam-primary-btn">Revelar Estrutura</button>
+        </div>
+      `
+      : `
+        <div class="bases-mental-answer-box">
+          <div class="exam-just-heading">Estrutura do Atlas</div>
+          <p style="font-size:16px;font-weight:700;margin:4px 0;">${escapeHtml(st.namePt || '')}</p>
+          ${st.region ? `<p style="color:var(--text-secondary);margin:0;">Região: ${escapeHtml(st.region)}</p>` : ''}
+        </div>
+        <div class="daily-review-actions">
+          <button type="button" id="btn-daily-fc-miss" class="exam-primary-btn is-danger">Errei (Revisar Depois)</button>
+          <button type="button" id="btn-daily-fc-hit" class="exam-primary-btn is-success">Acertei</button>
+        </div>
+      `;
+
+    this._renderShell(
+      `
+        <div class="exam-runner-head-right" style="margin-bottom:10px;">
+          <span class="pill pill-accent">Flashcard Seccional MNI152</span>
+          <span class="exam-counter-pill">Item ${this.currentIndex + 1} de ${this.queue.length}</span>
+        </div>
+        <div class="bases-split-body">
+          ${sliceHtml}
+          <div class="bases-question-pane">${cardBody}</div>
+        </div>
+      `
+    );
+
+    this.rootEl.querySelector('#btn-daily-fc-reveal')?.addEventListener('click', () => {
+      this.itemState.revealed = true;
+      this._render();
+    });
+
+    const gradeFc = (hit) => {
+      if (hit) soundEngine.playAnswerCorrect();
+      else soundEngine.playAnswerWrong();
+      recordBasesFlashcardOutcome(item.abk, hit);
+      this.completedCount += 1;
+      if (hit) this.hitsCount += 1;
+      this.onProgressChanged?.();
+      this._advance();
+    };
+    this.rootEl.querySelector('#btn-daily-fc-miss')?.addEventListener('click', () => gradeFc(false));
+    this.rootEl.querySelector('#btn-daily-fc-hit')?.addEventListener('click', () => gradeFc(true));
+    this._bindDailySliceEvents();
+  }
+
+  _bindDailySliceEvents() {
+    this.rootEl.querySelectorAll('.bases-mini-seg[data-daily-smod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.slicePhotoModality = btn.dataset.dailySmod;
+        this._render();
+      });
+    });
+    this.rootEl.querySelectorAll('.bases-mini-seg[data-daily-sview]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.sliceViewMode = btn.dataset.dailySview;
+        this._render();
+      });
+    });
+  }
+
+  _renderSliceHtml(sl, targetAbk, revealedName = '', { lockedBeforeReveal = false } = {}) {
+    if (!sl) {
+      return '<div class="bases-slice-pane"><p class="empty-msg">Corte axial indisponível.</p></div>';
+    }
+    const arrowUrl = resolveAsset('icbm_slices/arrow.png');
+    const pts = (targetAbk && sl.markers?.[targetAbk]) || [];
+    const buildArrows = (coordKey) =>
+      pts
+        .map(
+          (pt) =>
+            `<div class="bases-arrow-marker" style="left:${pt[coordKey] ?? pt.photoXPct}%;top:${pt.yPct}%"><img src="${arrowUrl}" alt="" />${
+              revealedName ? `<span class="bases-arrow-tag">${escapeHtml(revealedName)}</span>` : ''
+            }</div>`
+        )
+        .join('');
+
+    const sidPad = String(sl.id || 1).padStart(2, '0');
+    const photoUrl =
+      this.slicePhotoModality === 'opt3'
+        ? resolveAsset(sl.postmortemOpt3 || `icbm_slices/slice_${sidPad}_postmortem_opt3.webp`)
+        : resolveAsset(sl.photo);
+    const photoCaption =
+      this.slicePhotoModality === 'opt3' ? 'Post-Mortem' : 'RM MNI152 T1';
+    const w = sl.width || 512;
+    const h = sl.height || 608;
+    const ratio = (w / h).toFixed(5);
+    const stageStyle = `style="--slice-ratio:${ratio};aspect-ratio:${w} / ${h};"`;
+    const showPhoto = this.sliceViewMode === 'photo' || this.sliceViewMode === 'both';
+    const showDiagram = this.sliceViewMode === 'diagram' || this.sliceViewMode === 'both';
+    const isTwoCols = this.sliceViewMode === 'both';
+
+    const viewSwitchHtml = `
+          <div class="bases-slice-view-pills" role="group" aria-label="Visualização do Corte">
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'photo' ? 'is-active' : ''}" data-daily-sview="photo">Corte</button>
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'both' ? 'is-active' : ''}" data-daily-sview="both">Corte + Atlas</button>
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'diagram' ? 'is-active' : ''}" data-daily-sview="diagram">Atlas</button>
+          </div>`;
+
+    const modControlHtml = lockedBeforeReveal
+      ? `<span class="bases-slice-mod-badge">${photoCaption}</span>${viewSwitchHtml}`
+      : `
+          <div class="bases-slice-view-pills bases-slice-mod-pills" role="group" aria-label="Modalidade da Imagem">
+            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 't1' ? 'is-active' : ''}" data-daily-smod="t1">RM T1</button>
+            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 'opt3' ? 'is-active' : ''}" data-daily-smod="opt3">Post-Mortem</button>
+          </div>
+          ${viewSwitchHtml}`;
+
+    const photoCardHtml = showPhoto
+      ? `
+            <figure class="bases-slice-card bases-slice-panel">
+              <figcaption>${photoCaption}</figcaption>
+              <div class="bases-slice-card-body">
+                <div class="bases-slice-stage" ${stageStyle}>
+                  <img src="${photoUrl}" alt="Corte axial ${photoCaption}" />
+                  <div class="bases-marker-layer">${buildArrows('photoXPct')}</div>
+                </div>
+              </div>
+            </figure>`
+      : '';
+
+    const diagramCardHtml = showDiagram
+      ? `
+            <figure class="bases-slice-card bases-slice-panel">
+              <figcaption>Atlas Seccional</figcaption>
+              <div class="bases-slice-card-body">
+                <div class="bases-slice-stage" ${stageStyle}>
+                  <img src="${resolveAsset(sl.diagram)}" alt="Diagrama anatômico seccional" />
+                  <div class="bases-marker-layer">${buildArrows('diagramXPct')}</div>
+                </div>
+              </div>
+            </figure>`
+      : '';
+
+    return `
+      <div class="bases-slice-pane is-daily-slice">
+        <div class="bases-slice-toolbar">
+          <span class="bases-slice-title-badge">${escapeHtml(sl.title || sl.label)}</span>
+          ${modControlHtml}
+        </div>
+        <div class="bases-slice-viewport">
+          <div class="bases-slice-panels ${isTwoCols ? 'is-two-cols' : 'is-one-col'}">
+            ${photoCardHtml}
+            ${diagramCardHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}

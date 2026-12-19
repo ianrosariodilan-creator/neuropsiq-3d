@@ -1,0 +1,21 @@
+{
+  "name": "neuropsiq-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "copy-draco": "node -e \"const fs=require('fs'),p=require('path');const src=['node_modules/three/examples/jsm/libs/draco/gltf','node_modules/three/examples/jsm/libs/draco'].find(d=>fs.existsSync(p.join(d,'draco_decoder.wasm')));const dst='public/draco';fs.mkdirSync(dst,{recursive:true});if(src){for(const f of['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.js'])fs.copyFileSync(p.join(src,f),p.join(dst,f));}\"",
+    "predev": "npm run copy-draco",
+    "dev": "vite",
+    "prebuild": "npm run copy-draco",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

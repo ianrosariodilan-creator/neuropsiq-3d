@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070b14" />
+    <title>Termos de Uso e Aviso de Direitos Autorais — NeuroPsiq 3D</title>
+    <style>
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-400.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-600.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-700.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-700.woff2') format('woff2');
+      }
+
+      :root {
+        color-scheme: dark;
+        --bg: #070b14;
+        --card: rgba(11, 17, 30, 0.94);
+        --border: rgba(148, 163, 184, 0.18);
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.14);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        position: relative;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background: radial-gradient(circle at top, rgba(14, 165, 233, 0.12) 0%, var(--bg) 55%);
+        color: var(--text);
+        line-height: 1.65;
+        padding: 32px 18px 56px;
+        scrollbar-color: rgba(100, 116, 139, 0.65) rgba(7, 11, 20, 0.7);
+      }
+
+      .circuit-bg {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      .circuit-rail {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        width: min(24vw, 290px);
+        height: 100vh;
+        display: block;
+      }
+
+      .circuit-rail-left {
+        left: 0;
+      }
+
+      .circuit-rail-right {
+        right: 0;
+      }
+
+      .circuit-traces path {
+        stroke: rgba(56, 189, 248, 0.38);
+        stroke-width: 1.45;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .circuit-bg .node-hollow {
+        fill: #070b14;
+        stroke: rgba(56, 189, 248, 0.72);
+        stroke-width: 1.45;
+      }
+
+      .circuit-bg .node-solid {
+        fill: rgba(56, 189, 248, 0.62);
+      }
+
+      @media (max-width: 1120px) {
+        .circuit-rail {
+          opacity: 0.32;
+        }
+      }
+
+      .page-wrap {
+        position: relative;
+        z-index: 1;
+        max-width: 860px;
+        margin: 0 auto;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .action-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: rgba(15, 23, 42, 0.9);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .action-btn:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .doc-card {
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 32px 34px;
+        box-shadow: 0 20px 50px rgba(2, 6, 23, 0.55);
+      }
+
+      .doc-header {
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 18px;
+        margin-bottom: 24px;
+        text-align: center;
+      }
+
+      .doc-eyebrow {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+        font-size: 22px;
+        line-height: 1.25;
+        color: #f8fafc;
+      }
+
+      .doc-subtitle {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      section {
+        margin-bottom: 22px;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+        font-size: 16px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: 0.01em;
+      }
+
+      p {
+        margin: 0 0 10px;
+        font-size: 14px;
+      }
+
+      ol.alpha-list {
+        margin: 8px 0 10px 0;
+        padding-left: 24px;
+        list-style-type: lower-alpha;
+      }
+
+      ol.alpha-list li {
+        margin-bottom: 6px;
+        font-size: 14px;
+      }
+
+      a {
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+
+      .doc-footer {
+        margin-top: 28px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        font-size: 12.5px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .doc-footer p {
+        margin: 0 0 6px;
+        font-size: 12.5px;
+      }
+
+      @media (max-width: 640px) {
+        .doc-card {
+          padding: 22px 18px;
+        }
+      }
+
+      @media print {
+        .circuit-bg {
+          display: none !important;
+        }
+        body {
+          background: #ffffff;
+          color: #111827;
+          padding: 0;
+        }
+        .top-actions {
+          display: none !important;
+        }
+        .doc-card {
+          background: #ffffff;
+          border: none;
+          box-shadow: none;
+          padding: 0;
+        }
+        .doc-eyebrow,
+        h1,
+        h2 {
+          color: #111827;
+        }
+        .doc-subtitle,
+        .doc-footer {
+          color: #374151;
+        }
+        a {
+          color: #1d4ed8;
+          text-decoration: none;
+        }
+        section {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="circuit-bg" aria-hidden="true">
+      <svg class="circuit-rail circuit-rail-left" viewBox="0 0 260 900" preserveAspectRatio="xMinYMid meet" fill="none">
+        <defs>
+          <filter id="termos-neon-glow-l" x="-15%" y="-10%" width="130%" height="120%">
+            <feGaussianBlur stdDeviation="1.8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g class="circuit-traces" filter="url(#termos-neon-glow-l)">
+          <!-- Topo esquerdo -->
+          <path d="M 0 38 L 96 38 L 132 74 L 228 74" />
+          <path d="M 0 54 L 88 54 L 124 90 L 214 90" />
+          <path d="M 0 70 L 80 70 L 116 106 L 196 106" />
+          <path d="M 52 0 L 52 24 L 82 54" />
+          <path d="M 142 0 L 142 36 L 172 66 L 172 132" />
+          <!-- Meio-superior esquerdo -->
+          <path d="M 0 132 L 46 132 L 82 168 L 82 280" />
+          <path d="M 0 148 L 38 148 L 70 180 L 70 296" />
+          <path d="M 0 198 L 34 198 L 58 222 L 58 340 L 24 374" />
+          <!-- Meio esquerdo -->
+          <path d="M 0 318 L 36 318 L 72 354 L 72 478 L 34 516 L 34 590" />
+          <path d="M 0 334 L 26 334 L 54 362 L 54 470 L 18 506 L 18 612" />
+          <path d="M 0 432 L 44 432 L 106 494 L 106 576" />
+          <path d="M 0 450 L 36 450 L 90 504 L 90 594" />
+          <!-- Meio-inferior e base esquerda -->
+          <path d="M 0 548 L 48 548 L 84 584 L 84 696" />
+          <path d="M 0 564 L 40 564 L 68 592 L 68 712" />
+          <path d="M 0 648 L 54 648 L 102 696 L 102 782 L 64 820" />
+          <path d="M 0 742 L 48 742 L 86 780 L 86 838 L 124 876 L 240 876" />
+          <path d="M 0 758 L 38 758 L 70 790 L 70 848 L 110 886 L 222 886" />
+          <path d="M 0 826 L 44 826 L 86 868 L 194 868" />
+        </g>
+        <g class="circuit-nodes">
+          <circle class="node-hollow" cx="228" cy="74" r="3.8" />
+          <circle class="node-solid" cx="214" cy="90" r="3.3" />
+          <circle class="node-hollow" cx="196" cy="106" r="3.6" />
+          <circle class="node-solid" cx="172" cy="132" r="3.4" />
+          <circle class="node-solid" cx="82" cy="280" r="3.3" />
+          <circle class="node-hollow" cx="70" cy="296" r="3.5" />
+          <circle class="node-solid" cx="24" cy="374" r="3.3" />
+          <circle class="node-hollow" cx="34" cy="590" r="3.5" />
+          <circle class="node-solid" cx="18" cy="612" r="3.2" />
+          <circle class="node-hollow" cx="106" cy="576" r="3.8" />
+          <circle class="node-solid" cx="90" cy="594" r="3.2" />
+          <circle class="node-solid" cx="84" cy="696" r="3.4" />
+          <circle class="node-hollow" cx="68" cy="712" r="3.5" />
+          <circle class="node-solid" cx="64" cy="820" r="3.3" />
+          <circle class="node-hollow" cx="240" cy="876" r="3.8" />
+          <circle class="node-solid" cx="222" cy="886" r="3.2" />
+          <circle class="node-hollow" cx="194" cy="868" r="3.4" />
+        </g>
+      </svg>
+
+      <svg class="circuit-rail circuit-rail-right" viewBox="1180 0 260 900" preserveAspectRatio="xMaxYMid meet" fill="none">
+        <defs>
+          <filter id="termos-neon-glow-r" x="-15%" y="-10%" width="130%" height="120%">
+            <feGaussianBlur stdDeviation="1.8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g class="circuit-traces" filter="url(#termos-neon-glow-r)">
+          <!-- Topo direito -->
+          <path d="M 1440 38 L 1344 38 L 1308 74 L 1212 74" />
+          <path d="M 1440 54 L 1352 54 L 1316 90 L 1226 90" />
+          <path d="M 1440 70 L 1360 70 L 1324 106 L 1244 106" />
+          <path d="M 1388 0 L 1388 24 L 1358 54" />
+          <path d="M 1298 0 L 1298 36 L 1268 66 L 1268 132" />
+          <!-- Meio-superior direito -->
+          <path d="M 1440 132 L 1394 132 L 1358 168 L 1358 280" />
+          <path d="M 1440 148 L 1402 148 L 1370 180 L 1370 296" />
+          <path d="M 1440 198 L 1406 198 L 1382 222 L 1382 340 L 1416 374" />
+          <!-- Meio direito -->
+          <path d="M 1440 318 L 1404 318 L 1368 354 L 1368 478 L 1406 516 L 1406 590" />
+          <path d="M 1440 334 L 1414 334 L 1386 362 L 1386 470 L 1422 506 L 1422 612" />
+          <path d="M 1440 432 L 1396 432 L 1334 494 L 1334 576" />
+          <path d="M 1440 450 L 1404 450 L 1350 504 L 1350 594" />
+          <!-- Meio-inferior e base direita -->
+          <path d="M 1440 548 L 1392 548 L 1356 584 L 1356 696" />
+          <path d="M 1440 564 L 1400 564 L 1372 592 L 1372 712" />
+          <path d="M 1440 648 L 1386 648 L 1338 696 L 1338 782 L 1376 820" />
+          <path d="M 1440 742 L 1392 742 L 1354 780 L 1354 838 L 1316 876 L 1200 876" />
+          <path d="M 1440 758 L 1402 758 L 1370 790 L 1370 848 L 1330 886 L 1218 886" />
+          <path d="M 1440 826 L 1396 826 L 1354 868 L 1246 868" />
+        </g>
+        <g class="circuit-nodes">
+          <circle class="node-hollow" cx="1212" cy="74" r="3.8" />
+          <circle class="node-solid" cx="1226" cy="90" r="3.3" />
+          <circle class="node-hollow" cx="1244" cy="106" r="3.6" />
+          <circle class="node-solid" cx="1268" cy="132" r="3.4" />
+          <circle class="node-solid" cx="1358" cy="280" r="3.3" />
+          <circle class="node-hollow" cx="1370" cy="296" r="3.5" />
+          <circle class="node-solid" cx="1416" cy="374" r="3.3" />
+          <circle class="node-hollow" cx="1406" cy="590" r="3.5" />
+          <circle class="node-solid" cx="1422" cy="612" r="3.2" />
+          <circle class="node-hollow" cx="1334" cy="576" r="3.8" />
+          <circle class="node-solid" cx="1350" cy="594" r="3.2" />
+          <circle class="node-solid" cx="1356" cy="696" r="3.4" />
+          <circle class="node-hollow" cx="1372" cy="712" r="3.5" />
+          <circle class="node-solid" cx="1376" cy="820" r="3.3" />
+          <circle class="node-hollow" cx="1200" cy="876" r="3.8" />
+          <circle class="node-solid" cx="1218" cy="886" r="3.2" />
+          <circle class="node-hollow" cx="1246" cy="868" r="3.4" />
+        </g>
+      </svg>
+    </div>
+    <div class="page-wrap">
+      <div class="top-actions">
+        <a class="action-btn" href="./">&#8592; Voltar ao NeuroPsiq 3D</a>
+        <button type="button" class="action-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
+      </div>
+
+      <main class="doc-card">
+        <header class="doc-header">
+          <div class="doc-eyebrow">NeuroPsiq 3D — Documentação Legal</div>
+          <h1>TERMOS DE USO E AVISO DE DIREITOS AUTORAIS</h1>
+          <p class="doc-subtitle">NeuroPsiq 3D — Última atualização: 30 de novembro de 2026</p>
+        </header>
+
+        <section>
+          <h2>1. ACEITAÇÃO</h2>
+          <p>
+            <strong>1.1.</strong> Ao acessar o <strong>NeuroPsiq 3D</strong> (inicialmente disponibilizado sob o título
+            &ldquo;Atlas Saúde Mental&rdquo;, doravante <strong>ATLAS</strong>), em seu endereço eletrônico oficial
+            (atualmente
+            <a href="https://ianrosariodilan-creator.github.io/atlas-saude-mental/" target="_blank" rel="noopener noreferrer">https://ianrosariodilan-creator.github.io/atlas-saude-mental/</a>,
+            abrangendo
+            <a href="https://ianrosariodilan-creator.github.io/neuropsiq-3d/" target="_blank" rel="noopener noreferrer">https://ianrosariodilan-creator.github.io/neuropsiq-3d/</a>
+            ou domínio próprio que venha a substituí-lo), o usuário declara ter lido e aceito estes Termos de Uso.
+            Quem não concordar com eles não deve utilizar o ATLAS.
+          </p>
+        </section>
+
+        <section>
+          <h2>2. AUTORIA E DIREITOS AUTORAIS</h2>
+          <p>
+            <strong>2.1.</strong> O ATLAS &mdash; incluindo o programa de computador, os textos, a interface, os
+            elementos gráficos originais e a seleção e organização das estruturas e circuitos neurais &mdash; é obra de
+            autoria de <strong>Ian Dilan Soares do Rosário</strong>, protegida pela Lei nº 9.610/1998 (Lei de Direitos
+            Autorais) e pela Lei nº 9.609/1998 (Lei do Software).
+          </p>
+          <p>
+            <strong>2.2. &copy; 2026 Ian Dilan Soares do Rosário. Todos os direitos reservados.</strong> Nenhum direito
+            sobre o ATLAS é concedido ao usuário além dos expressamente previstos no item 4.
+          </p>
+          <p><strong>2.3.</strong> Orientação acadêmica: Prof. MSc. Thiago Rodrigues.</p>
+        </section>
+
+        <section>
+          <h2>3. FINALIDADE EDUCACIONAL</h2>
+          <p>
+            <strong>3.1.</strong> O ATLAS destina-se exclusivamente ao ensino e ao estudo de neuroanatomia,
+            neurofisiologia e neuropsiquiatria.
+          </p>
+          <p>
+            <strong>3.2.</strong> Os modelos exibidos são representações didáticas, derivadas de atlas de referência e
+            simplificadas para fins de ensino, e podem não reproduzir com exatidão a anatomia de um indivíduo.
+          </p>
+          <p>
+            <strong>3.3.</strong> O ATLAS não é dispositivo médico, não se destina a diagnóstico, tratamento ou tomada
+            de decisão clínica e não substitui a avaliação de profissional de saúde habilitado. Nenhuma imagem de
+            ressonância magnética ou simulação farmacológica exibida no ATLAS fecha diagnóstico clínico ou orienta
+            prescrição.
+          </p>
+        </section>
+
+        <section>
+          <h2>4. USOS PERMITIDOS E LICENÇA INSTITUCIONAL</h2>
+          <p><strong>4.1.</strong> É permitido ao usuário individual, sem necessidade de autorização prévia:</p>
+          <ol class="alpha-list">
+            <li>acessar e navegar pelo ATLAS em seu endereço oficial, para estudo pessoal e não comercial;</li>
+            <li>compartilhar o link do ATLAS, inclusive links para visualizações específicas;</li>
+            <li>
+              citar trechos e reproduzir capturas de tela pontuais para fins de estudo, crítica ou ensino, na medida
+              justificada para o fim a atingir, com indicação do nome do autor e do endereço do ATLAS, nos termos do
+              art. 46, III, da Lei nº 9.610/1998.
+            </li>
+          </ol>
+          <p>
+            <strong>4.2.</strong> O uso do ATLAS por instituições de ensino, cursos e demais pessoas jurídicas &mdash;
+            inclusive sua exibição ou disponibilização em aulas, disciplinas, treinamentos e ambientes virtuais de
+            aprendizagem &mdash; depende da contratação de licença de uso institucional, nas modalidades trimestral,
+            semestral ou anual, conforme as condições, os valores e o número de usuários previstos em contrato
+            específico com o autor.
+          </p>
+        </section>
+
+        <section>
+          <h2>5. USOS PROIBIDOS</h2>
+          <p><strong>5.1.</strong> Sem autorização prévia e por escrito do autor, é proibido:</p>
+          <ol class="alpha-list">
+            <li>
+              copiar, baixar, reproduzir ou armazenar o ATLAS, no todo ou em parte, incluindo o código-fonte, as malhas
+              3D processadas, os textos e os elementos gráficos;
+            </li>
+            <li>
+              hospedar cópias ou espelhos do ATLAS em outro endereço, ou incorporá-lo a outros sites, aplicativos ou
+              plataformas, inclusive por meio de iframe;
+            </li>
+            <li>modificar, adaptar, traduzir ou criar obras derivadas do ATLAS;</li>
+            <li>
+              utilizar o ATLAS em instituições de ensino, cursos ou demais pessoas jurídicas sem a licença prevista no
+              item 4.2, ou explorá-lo comercialmente, inclusive incorporando-o, revendendo-o ou sublicenciando-o como
+              parte de cursos, produtos, materiais ou serviços pagos;
+            </li>
+            <li>
+              realizar engenharia reversa, descompilar ou extrair o código, as malhas ou os dados processados,
+              ressalvados os casos expressamente permitidos pela Lei nº 9.609/1998;
+            </li>
+            <li>
+              utilizar robôs, scrapers ou outras ferramentas automatizadas para extrair conteúdo do ATLAS, ou empregar o
+              ATLAS ou seu conteúdo no treinamento de sistemas de inteligência artificial;
+            </li>
+            <li>remover, ocultar ou alterar avisos de autoria, de direitos autorais ou créditos de terceiros;</li>
+            <li>apresentar o ATLAS, ou qualquer parte dele, como obra própria ou de outra pessoa.</li>
+          </ol>
+        </section>
+
+        <section>
+          <h2>6. DADOS E COMPONENTES DE TERCEIROS</h2>
+          <p><strong>6.1.</strong> O ATLAS utiliza dados de atlas de referência abertos, alinhados ao espaço MNI152 ICBM 2009c:</p>
+          <ol class="alpha-list">
+            <li>CerebrA (Manera et al., 2020) &mdash; licença CC0 1.0;</li>
+            <li>CIT168 Reinforcement Learning Atlas v1.1.0 (Pauli, Nili &amp; Tyszka, 2018) &mdash; licença CC BY 4.0;</li>
+            <li>Harvard Ascending Arousal Network Atlas v2.0 (Edlow et al.) &mdash; licença CC0 1.0;</li>
+            <li>MNI-ICBM152 2009b/c Nonlinear Templates (Fonov et al., 2009/2011) &mdash; Domínio Público / Open Academic Template;</li>
+            <li>HCP1065 Population-Averaged Tractography (Yeh et al., 2018) &mdash; Open Data.</li>
+          </ol>
+          <p>
+            <strong>6.2.</strong> Esses dados permanecem regidos por suas licenças originais e podem ser obtidos
+            diretamente em suas fontes. Estes Termos não restringem os direitos que essas licenças conferem sobre os
+            dados originais; a proteção aqui descrita recai sobre a obra original criada a partir deles.
+          </p>
+          <p>
+            <strong>6.3.</strong> As bibliotecas de software de código aberto utilizadas no ATLAS permanecem sujeitas às
+            suas respectivas licenças.
+          </p>
+        </section>
+
+        <section>
+          <h2>7. ISENÇÃO DE RESPONSABILIDADE</h2>
+          <p>
+            <strong>7.1.</strong> O ATLAS é disponibilizado no estado em que se encontra. Embora elaborado com cuidado,
+            pode conter imprecisões, simplificações ou erros, e pode ficar temporariamente indisponível.
+          </p>
+          <p>
+            <strong>7.2.</strong> Nos limites da lei, o autor e o orientador não se responsabilizam por decisões tomadas
+            com base no ATLAS nem por danos decorrentes de seu uso ou da impossibilidade de utilizá-lo.
+          </p>
+          <p>
+            <strong>7.3.</strong> Para as instituições licenciadas, prevalecem as condições de disponibilidade, suporte e
+            responsabilidade previstas no respectivo contrato de licença.
+          </p>
+        </section>
+
+        <section>
+          <h2>8. PRIVACIDADE E PROTEÇÃO DE DADOS</h2>
+          <p>
+            <strong>8.1.</strong> Para controle de acesso autorizado, limitação a uma única sessão simultânea por conta e
+            sincronização de progresso didático (questões, autoavaliação e flashcards), o ATLAS utiliza autenticação e
+            banco de dados em nuvem (Google Firebase Authentication e Cloud Firestore), tratando exclusivamente
+            credencial/e-mail de acesso, identificador técnico de sessão e registros de estudo, sem finalidade comercial
+            ou compartilhamento com terceiros, nos termos da Lei nº 13.709/2018 (LGPD), além de armazenamento local do
+            navegador (<code>localStorage</code> / <code>sessionStorage</code>) para preferências de interface e registro
+            de aceite destes Termos.
+          </p>
+          <p>
+            <strong>8.2.</strong> O provedor de hospedagem estática (como GitHub Pages ou equivalente) pode registrar
+            dados técnicos padrão de acesso, como o endereço IP, conforme sua própria política de privacidade.
+          </p>
+        </section>
+
+        <section>
+          <h2>9. AUTORIZAÇÕES E CONTATO</h2>
+          <p>
+            <strong>9.1.</strong> Pedidos de licença institucional, pedidos de autorização para usos não previstos no
+            item 4, comunicações de erros e notificações de uso indevido devem ser enviados para:
+            <a href="mailto:ianrosariodilan@gmail.com">ianrosariodilan@gmail.com</a>.
+          </p>
+        </section>
+
+        <section>
+          <h2>10. VIOLAÇÕES</h2>
+          <p>
+            <strong>10.1.</strong> O uso em desacordo com estes Termos poderá resultar em notificação extrajudicial,
+            pedido de remoção do conteúdo aos provedores e medidas judiciais, sem prejuízo das sanções civis e penais
+            previstas na Lei nº 9.610/1998, na Lei nº 9.609/1998 e no art. 184 do Código Penal.
+          </p>
+        </section>
+
+        <section>
+          <h2>11. ALTERAÇÕES</h2>
+          <p>
+            <strong>11.1.</strong> Estes Termos podem ser atualizados a qualquer tempo. A versão vigente é a publicada
+            no ATLAS, com a data da última atualização.
+          </p>
+        </section>
+
+        <section>
+          <h2>12. LEI APLICÁVEL E FORO</h2>
+          <p>
+            <strong>12.1.</strong> Estes Termos são regidos pela legislação brasileira. Fica eleito o foro da Comarca de
+            Belém, Estado do Pará, ressalvados os casos em que a lei determine foro diverso.
+          </p>
+        </section>
+
+        <footer class="doc-footer">
+          <p>
+            <strong>&copy; 2026 Ian Dilan Soares do Rosário. Todos os direitos reservados.</strong> Orientação: Prof.
+            MSc. Thiago Rodrigues.
+          </p>
+          <p>
+            Recurso educacional &mdash; não substitui avaliação profissional. Proibida a reprodução, cópia ou
+            redistribuição sem autorização (Lei nº 9.610/1998).
+          </p>
+          <p>
+            Uso institucional mediante licença:
+            <a href="mailto:ianrosariodilan@gmail.com">ianrosariodilan@gmail.com</a>
+          </p>
+          <p>
+            <a href="./">Voltar ao NeuroPsiq 3D</a> &middot;
+            <a href="./#creditos">Créditos dos atlas de referência</a>
+          </p>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

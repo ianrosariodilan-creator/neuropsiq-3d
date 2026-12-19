@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b14" />
+    <title>NeuroPsiq 3D — MNI152 ICBM 2009c · DSM-5-TR</title>
+    <style>
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-ext-400.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-400.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-ext-500.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-500.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-ext-600.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-600.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-ext-700.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-700.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-ext-500.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-500.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-ext-600.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-600.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-ext-700.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'Space Grotesk';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./fonts/space-grotesk-latin-700.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/jetbrains-mono-latin-ext-400.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/jetbrains-mono-latin-400.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/jetbrains-mono-latin-ext-600.woff2') format('woff2');
+        unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-style: normal;
+        font-weight: 600;
+        font-display: swap;
+        src: url('./fonts/jetbrains-mono-latin-600.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="auth-screen" class="auth-screen"></div>
+
+    <div id="loading-overlay" class="loading-overlay" hidden>
+      <div class="loading-box">
+        <div class="spinner"></div>
+        <h2>Carregando NeuroPsiq 3D</h2>
+        <p>Decodificando malhas MNI152 ICBM 2009c (Draco), RM T1/T2 e circuitos DSM-5-TR...</p>
+      </div>
+    </div>
+
+    <div id="app-shell" class="app-shell" hidden>
+      <div id="mobile-drawer-backdrop" class="mobile-drawer-backdrop" hidden></div>
+      <aside id="sidebar" class="sidebar"></aside>
+
+      <main class="viewport-wrap" id="viewport-wrap">
+        <button
+          type="button"
+          id="btn-toggle-left-panel"
+          class="side-panel-toggle is-left"
+          aria-expanded="true"
+          aria-label="Retrair aba esquerda"
+          title="Retrair aba esquerda"
+        >
+          <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+        </button>
+        <button
+          type="button"
+          id="btn-toggle-right-panel"
+          class="side-panel-toggle is-right"
+          aria-expanded="true"
+          aria-label="Retrair aba direita"
+          title="Retrair aba direita"
+        >
+          <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
+        </button>
+        <div id="viewport">
+          <button
+            type="button"
+            id="btn-mobile-menu"
+            class="viewport-corner-btn is-left"
+            aria-label="Abrir menu de módulos e controles"
+            title="Menu de módulos e controles"
+          >
+            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+          </button>
+          <div id="top-mode-bar" class="top-mode-bar" role="tablist" aria-label="Modo de Estudo">
+            <button type="button" class="top-mode-btn" data-app-mode="videos">
+              <span class="tm-full">Vídeos 3D</span><span class="tm-short">Vídeos</span>
+            </button>
+            <button type="button" class="top-mode-btn" data-app-mode="dsm">
+              <span class="tm-full">Capítulos DSM-5-TR</span><span class="tm-short">DSM-5-TR</span>
+            </button>
+            <button type="button" class="top-mode-btn is-active" data-app-mode="bases">
+              <span class="tm-full">Bases Neuroanatômicas</span><span class="tm-short">Bases</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            id="btn-global-search"
+            class="viewport-corner-btn is-right global-search-trigger"
+            aria-label="Busca global (Ctrl+Q)"
+            title="Busca rápida (Ctrl+Q)"
+          >
+            <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+            <span class="global-search-trigger-label">Buscar</span>
+            <kbd class="global-search-kbd">Ctrl+Q</kbd>
+          </button>
+          <div id="bases-submode-bar" class="bases-submode-bar" hidden>
+            <button
+              type="button"
+              id="btn-bases-submode-trigger"
+              class="bases-submode-trigger"
+              aria-expanded="false"
+              aria-haspopup="true"
+            >
+              <span class="bases-submode-trigger-tag" id="bases-submode-trigger-tag">Camada 1/1</span>
+              <span class="bases-submode-trigger-label" id="bases-submode-trigger-label">Camada</span>
+              <span class="bases-submode-trigger-chev" aria-hidden="true">▾</span>
+            </button>
+            <div class="bases-submode-pills" id="bases-submode-pills" hidden></div>
+          </div>
+          <div id="overview-bottom-bar" class="overview-bottom-bar" hidden>
+            <button type="button" id="btn-ventricles-only" class="ventricles-toggle-btn">
+              <span class="ventricles-btn-dot"></span>
+              <span id="btn-ventricles-only-label">Ver Apenas Sistema Ventricular</span>
+            </button>
+          </div>
+          <div id="viewport-bottom-hud" class="viewport-bottom-hud">
+            <div id="viewport-pathway-legend" class="viewport-pathway-legend" hidden></div>
+            <div id="viewport-dissect-dock" class="viewport-dissect-dock">
+              <button
+                type="button"
+                id="btn-dissect-scalpel"
+                class="dissect-main-btn"
+                aria-pressed="false"
+                title="Dissecar estrutura ou via selecionada (ou ativar corte direto)"
+              >
+                <span class="dissect-icon-box" id="dissect-icon-box"></span>
+                <span class="dissect-btn-label">Dissecar</span>
+                <span id="dissect-count-pill" class="dissect-count-pill" hidden>0</span>
+              </button>
+              <div id="dissect-aux-btns" class="dissect-aux-btns" hidden>
+                <button type="button" id="btn-dissect-undo" class="dissect-aux-btn" title="Voltar corte anterior" aria-label="Voltar corte anterior" disabled></button>
+                <button type="button" id="btn-dissect-redo" class="dissect-aux-btn" title="Avançar corte" aria-label="Avançar corte" disabled></button>
+                <button type="button" id="btn-dissect-reset" class="dissect-aux-btn is-reset" title="Reiniciar dissecção (mostrar tudo)" aria-label="Reiniciar dissecção"></button>
+              </div>
+            </div>
+          </div>
+          <div id="touch-disambig-popover" class="touch-disambig-popover" hidden></div>
+        </div>
+        <div id="guided-tour-bar" class="guided-tour-bar" hidden></div>
+        <div id="video-scene-hud" class="video-scene-hud" hidden></div>
+        <div id="video-player-dock" class="video-player-dock" hidden></div>
+        <div id="video-end-overlay" class="video-end-overlay" hidden></div>
+        <div id="mri-split-pane" class="mri-split-pane" hidden></div>
+        <div id="hover-tooltip" class="hover-tooltip" hidden></div>
+      </main>
+
+      <aside id="inspector" class="inspector" data-sheet-snap="peek">
+        <div id="inspector-sheet-grabber" class="bottom-sheet-grabber">
+          <span class="sheet-pill-handle" aria-hidden="true"></span>
+          <div class="sheet-grabber-row">
+            <span id="sheet-grabber-title" class="sheet-grabber-title">Explicação Clínica</span>
+            <button type="button" id="btn-sheet-cycle" class="sheet-cycle-btn" aria-label="Alternar altura do painel">Expandir</button>
+          </div>
+        </div>
+        <div id="inspector-scroll-content" class="inspector-scroll-content"></div>
+      </aside>
+      <div id="exam-overlay" class="exam-overlay" hidden></div>
+      <div id="bases-practice-overlay" class="exam-overlay bases-practice-overlay" hidden></div>
+      <div id="daily-review-overlay" class="exam-overlay daily-review-overlay" hidden></div>
+    </div>
+
+    <div id="welcome-tutorial-overlay" class="welcome-tutorial-overlay" hidden></div>
+
+    <div id="credits-modal" class="modal-backdrop" hidden>
+      <div class="modal-card modal-card-credits" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+        <div class="modal-header">
+          <div>
+            <div class="credits-modal-kicker">Autoria &amp; Bases Científicas Abertas</div>
+            <h2 id="credits-title">Créditos &amp; Licenças Abertas (CC0 / CC BY 4.0)</h2>
+          </div>
+          <button type="button" id="btn-close-credits" class="mini-btn">Fechar</button>
+        </div>
+        <div class="modal-body">
+          <div class="credits-authorship-card">
+            <div class="credits-authorship-title">&copy; 2026 Ian Dilan Soares do Rosário. Todos os direitos reservados.</div>
+            <div class="credits-authorship-meta">
+              <span>Orientação acadêmica: <strong>Prof. MSc. Thiago Rodrigues</strong></span>
+              <span>Proteção legal: Lei nº 9.610/1998 (Direitos Autorais) e Lei nº 9.609/1998 (Software)</span>
+              <span>Licenciamento institucional: <a href="mailto:ianrosariodilan@gmail.com">ianrosariodilan@gmail.com</a></span>
+            </div>
+          </div>
+
+          <p class="credits-intro">
+            O <strong>NeuroPsiq 3D</strong> alinha todas as malhas 3D, tractografia populacional e fatias de ressonância magnética T1w/T2w no espaço estereotáxico unificado <strong>MNI152 ICBM 2009c</strong>, integrando exclusivamente bases científicas abertas compatíveis com registro de software:
+          </p>
+
+          <div class="credits-datasets-stack">
+            <article class="credit-dataset-card">
+              <div class="credit-dataset-head">
+                <h3>1. CerebrA — Atlas Cortical &amp; Subcortical</h3>
+                <span class="credit-license-pill">CC0 1.0 Public Domain</span>
+              </div>
+              <p class="credit-dataset-desc">
+                Utilizado para a casca cortical em vidro (shader Fresnel), subdivisões pré-frontais, giro do cíngulo, ínsula, giros frontotemporais, hipocampo, amígdala, tálamo, sistema ventricular e tronco encefálico.
+              </p>
+              <details class="credit-ref-details">
+                <summary class="credit-ref-summary">Ver referência bibliográfica</summary>
+                <div class="credit-ref-body">
+                  Manera, A. L., Dadar, M., Fonov, V., &amp; Collins, D. L. (2020). <em>CerebrA, registration and manual label correction of Mindboggle-101 atlas on MNI-ICBM152 2009c template</em>. Scientific Data, 7, 237.
+                </div>
+              </details>
+            </article>
+
+            <article class="credit-dataset-card">
+              <div class="credit-dataset-head">
+                <h3>2. CIT168 Reinforcement Learning Atlas v1.1.0</h3>
+                <span class="credit-license-pill">CC BY 4.0</span>
+              </div>
+              <p class="credit-dataset-desc">
+                Utilizado para caudado, putâmen, núcleo accumbens, globo pálido externo e interno, pálido ventral, núcleo subtalâmico (STN), substância negra (SNc/SNr), área tegmentar ventral (VTA), amígdala estendida (BNST/SLEA), corpos mamilares e hipotálamo.
+              </p>
+              <details class="credit-ref-details">
+                <summary class="credit-ref-summary">Ver referência bibliográfica</summary>
+                <div class="credit-ref-body">
+                  Pauli, W. M., Nili, A. N., &amp; Tyszka, J. M. (2018). <em>A high-resolution probabilistic in vivo atlas of human subcortical brain nuclei</em>. Scientific Data, 5, 180063 (projeção <code>MNI152NLin2009cAsym</code>, limiar probabilístico p &gt; 0.25 e suavização Taubin).
+                </div>
+              </details>
+            </article>
+
+            <article class="credit-dataset-card">
+              <div class="credit-dataset-head">
+                <h3>3. MNI-ICBM152 2009b/c Nonlinear Templates</h3>
+                <span class="credit-license-pill">Domínio Público</span>
+              </div>
+              <p class="credit-dataset-desc">
+                Grade estereotáxica de referência RAS (0,5 mm e 1,0 mm), ponderação T1w de alta definição para a RM 2D/3D sincronizada e pranchas seccionais axiais de prática e flashcards, além de ponderação T2w sensível a ferro subcortical (globo pálido, STN e substância negra).
+              </p>
+              <details class="credit-ref-details">
+                <summary class="credit-ref-summary">Ver referência bibliográfica</summary>
+                <div class="credit-ref-body">
+                  Fonov, V., Evans, A. C., Botteron, K., Almli, C. R., McKinstry, R. C., &amp; Collins, D. L. (2009 / 2011). <em>Unbiased average age-appropriate atlases for pediatric studies / Unbiased nonlinear average age-appropriate brain templates from birth to adulthood</em>. NeuroImage, McConnell Brain Imaging Centre, McGill University (Open Academic Template).
+                </div>
+              </details>
+            </article>
+
+            <article class="credit-dataset-card">
+              <div class="credit-dataset-head">
+                <h3>4. Harvard AAN v2.0 &amp; Tractografia HCP1065</h3>
+                <span class="credit-license-pill">CC0 1.0 · Open Data</span>
+              </div>
+              <p class="credit-dataset-desc">
+                Harvard Ascending Arousal Network (AAN) v2.0 para núcleos da rafe, locus coeruleus e substância cinzenta periaquedutal (PAG), somado à tractografia populacional HCP1065 para feixes comissurais, límbicos e associativos com codificação direcional DTI DEC-RGB.
+              </p>
+              <details class="credit-ref-details">
+                <summary class="credit-ref-summary">Ver referência bibliográfica</summary>
+                <div class="credit-ref-body">
+                  Edlow, B. L. et al. — <em>Harvard Ascending Arousal Network Atlas v2.0</em> (espaço <code>MNI152NLin2009cAsym</code>, Licença CC0 1.0); Yeh, F.-C. et al. (2018) — <em>Population-averaged atlas of the macroscale human structural connectome and its network topology</em>, NeuroImage (HCP1065 Open Data em MNI152).
+                </div>
+              </details>
+            </article>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="terms-modal" class="modal-backdrop" hidden>
+      <div class="modal-card modal-card-terms" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="terms-title">Termos de Uso e Aviso de Direitos Autorais</h2>
+            <div class="terms-modal-updated">NeuroPsiq 3D — Última atualização: 30 de novembro de 2026</div>
+          </div>
+          <div class="terms-header-actions">
+            <a id="link-open-terms-page" href="./termos.html" target="_blank" rel="noopener noreferrer" class="mini-btn">Abrir página completa</a>
+            <button type="button" id="btn-close-terms" class="mini-btn">Fechar</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="terms-clause-section">
+            <h3>1. ACEITAÇÃO</h3>
+            <p>
+              <strong>1.1.</strong> Ao acessar o <strong>NeuroPsiq 3D</strong> (inicialmente disponibilizado sob o título &ldquo;Atlas Saúde Mental&rdquo;, doravante <strong>ATLAS</strong>), em seu endereço eletrônico oficial (atualmente <code>https://ianrosariodilan-creator.github.io/atlas-saude-mental/</code>, abrangendo <code>https://ianrosariodilan-creator.github.io/neuropsiq-3d/</code> ou domínio próprio que venha a substituí-lo), o usuário declara ter lido e aceito estes Termos de Uso. Quem não concordar com eles não deve utilizar o ATLAS.
+            </p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>2. AUTORIA E DIREITOS AUTORAIS</h3>
+            <p><strong>2.1.</strong> O ATLAS &mdash; incluindo o programa de computador, os textos, a interface, os elementos gráficos originais e a seleção e organização das estruturas e circuitos neurais &mdash; é obra de autoria de <strong>Ian Dilan Soares do Rosário</strong>, protegida pela Lei nº 9.610/1998 (Lei de Direitos Autorais) e pela Lei nº 9.609/1998 (Lei do Software).</p>
+            <p><strong>2.2. &copy; 2026 Ian Dilan Soares do Rosário. Todos os direitos reservados.</strong> Nenhum direito sobre o ATLAS é concedido ao usuário além dos expressamente previstos no item 4.</p>
+            <p><strong>2.3.</strong> Orientação acadêmica: Prof. MSc. Thiago Rodrigues.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>3. FINALIDADE EDUCACIONAL</h3>
+            <p><strong>3.1.</strong> O ATLAS destina-se exclusivamente ao ensino e ao estudo de neuroanatomia, neurofisiologia e neuropsiquiatria.</p>
+            <p><strong>3.2.</strong> Os modelos exibidos são representações didáticas, derivadas de atlas de referência e simplificadas para fins de ensino, e podem não reproduzir com exatidão a anatomia de um indivíduo.</p>
+            <p><strong>3.3.</strong> O ATLAS não é dispositivo médico, não se destina a diagnóstico, tratamento ou tomada de decisão clínica e não substitui a avaliação de profissional de saúde habilitado. Nenhuma imagem de ressonância magnética ou simulação farmacológica exibida no ATLAS fecha diagnóstico clínico ou orienta prescrição.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>4. USOS PERMITIDOS E LICENÇA INSTITUCIONAL</h3>
+            <p><strong>4.1.</strong> É permitido ao usuário individual, sem necessidade de autorização prévia:</p>
+            <ol class="terms-alpha-list">
+              <li>acessar e navegar pelo ATLAS em seu endereço oficial, para estudo pessoal e não comercial;</li>
+              <li>compartilhar o link do ATLAS, inclusive links para visualizações específicas;</li>
+              <li>citar trechos e reproduzir capturas de tela pontuais para fins de estudo, crítica ou ensino, na medida justificada para o fim a atingir, com indicação do nome do autor e do endereço do ATLAS, nos termos do art. 46, III, da Lei nº 9.610/1998.</li>
+            </ol>
+            <p><strong>4.2.</strong> O uso do ATLAS por instituições de ensino, cursos e demais pessoas jurídicas &mdash; inclusive sua exibição ou disponibilização em aulas, disciplinas, treinamentos e ambientes virtuais de aprendizagem &mdash; depende da contratação de licença de uso institucional, nas modalidades trimestral, semestral ou anual, conforme as condições, os valores e o número de usuários previstos em contrato específico com o autor.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>5. USOS PROIBIDOS</h3>
+            <p><strong>5.1.</strong> Sem autorização prévia e por escrito do autor, é proibido:</p>
+            <ol class="terms-alpha-list">
+              <li>copiar, baixar, reproduzir ou armazenar o ATLAS, no todo ou em parte, incluindo o código-fonte, as malhas 3D processadas, os textos e os elementos gráficos;</li>
+              <li>hospedar cópias ou espelhos do ATLAS em outro endereço, ou incorporá-lo a outros sites, aplicativos ou plataformas, inclusive por meio de iframe;</li>
+              <li>modificar, adaptar, traduzir ou criar obras derivadas do ATLAS;</li>
+              <li>utilizar o ATLAS em instituições de ensino, cursos ou demais pessoas jurídicas sem a licença prevista no item 4.2, ou explorá-lo comercialmente, inclusive incorporando-o, revendendo-o ou sublicenciando-o como parte de cursos, produtos, materiais ou serviços pagos;</li>
+              <li>realizar engenharia reversa, descompilar ou extrair o código, as malhas ou os dados processados, ressalvados os casos expressamente permitidos pela Lei nº 9.609/1998;</li>
+              <li>utilizar robôs, scrapers ou outras ferramentas automatizadas para extrair conteúdo do ATLAS, ou empregar o ATLAS ou seu conteúdo no treinamento de sistemas de inteligência artificial;</li>
+              <li>remover, ocultar ou alterar avisos de autoria, de direitos autorais ou créditos de terceiros;</li>
+              <li>apresentar o ATLAS, ou qualquer parte dele, como obra própria ou de outra pessoa.</li>
+            </ol>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>6. DADOS E COMPONENTES DE TERCEIROS</h3>
+            <p><strong>6.1.</strong> O ATLAS utiliza dados de atlas de referência abertos, alinhados ao espaço MNI152 ICBM 2009c:</p>
+            <ol class="terms-alpha-list">
+              <li>CerebrA (Manera et al., 2020) &mdash; licença CC0 1.0;</li>
+              <li>CIT168 Reinforcement Learning Atlas v1.1.0 (Pauli, Nili &amp; Tyszka, 2018) &mdash; licença CC BY 4.0;</li>
+              <li>Harvard Ascending Arousal Network Atlas v2.0 (Edlow et al.) &mdash; licença CC0 1.0;</li>
+              <li>MNI-ICBM152 2009b/c Nonlinear Templates (Fonov et al., 2009/2011) &mdash; Domínio Público / Open Academic Template;</li>
+              <li>HCP1065 Population-Averaged Tractography (Yeh et al., 2018) &mdash; Open Data.</li>
+            </ol>
+            <p><strong>6.2.</strong> Esses dados permanecem regidos por suas licenças originais e podem ser obtidos diretamente em suas fontes. Estes Termos não restringem os direitos que essas licenças conferem sobre os dados originais; a proteção aqui descrita recai sobre a obra original criada a partir deles.</p>
+            <p><strong>6.3.</strong> As bibliotecas de software de código aberto utilizadas no ATLAS permanecem sujeitas às suas respectivas licenças.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>7. ISENÇÃO DE RESPONSABILIDADE</h3>
+            <p><strong>7.1.</strong> O ATLAS é disponibilizado no estado em que se encontra. Embora elaborado com cuidado, pode conter imprecisões, simplificações ou erros, e pode ficar temporariamente indisponível.</p>
+            <p><strong>7.2.</strong> Nos limites da lei, o autor e o orientador não se responsabilizam por decisões tomadas com base no ATLAS nem por danos decorrentes de seu uso ou da impossibilidade de utilizá-lo.</p>
+            <p><strong>7.3.</strong> Para as instituições licenciadas, prevalecem as condições de disponibilidade, suporte e responsabilidade previstas no respectivo contrato de licença.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>8. PRIVACIDADE E PROTEÇÃO DE DADOS</h3>
+            <p><strong>8.1.</strong> Para controle de acesso autorizado, limitação a uma única sessão simultânea por conta e sincronização de progresso didático (questões, autoavaliação e flashcards), o ATLAS utiliza autenticação e banco de dados em nuvem (Google Firebase Authentication e Cloud Firestore), tratando exclusivamente credencial/e-mail de acesso, identificador técnico de sessão e registros de estudo, sem finalidade comercial ou compartilhamento com terceiros, nos termos da Lei nº 13.709/2018 (LGPD), além de armazenamento local do navegador (<code>localStorage</code> / <code>sessionStorage</code>) para preferências de interface e registro de aceite destes Termos.</p>
+            <p><strong>8.2.</strong> O provedor de hospedagem estática (como GitHub Pages ou equivalente) pode registrar dados técnicos padrão de acesso, como o endereço IP, conforme sua própria política de privacidade.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>9. AUTORIZAÇÕES E CONTATO</h3>
+            <p><strong>9.1.</strong> Pedidos de licença institucional, pedidos de autorização para usos não previstos no item 4, comunicações de erros e notificações de uso indevido devem ser enviados para: <a href="mailto:ianrosariodilan@gmail.com">ianrosariodilan@gmail.com</a>.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>10. VIOLAÇÕES</h3>
+            <p><strong>10.1.</strong> O uso em desacordo com estes Termos poderá resultar em notificação extrajudicial, pedido de remoção do conteúdo aos provedores e medidas judiciais, sem prejuízo das sanções civis e penais previstas na Lei nº 9.610/1998, na Lei nº 9.609/1998 e no art. 184 do Código Penal.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>11. ALTERAÇÕES</h3>
+            <p><strong>11.1.</strong> Estes Termos podem ser atualizados a qualquer tempo. A versão vigente é a publicada no ATLAS, com a data da última atualização.</p>
+          </div>
+
+          <div class="terms-clause-section">
+            <h3>12. LEI APLICÁVEL E FORO</h3>
+            <p><strong>12.1.</strong> Estes Termos são regidos pela legislação brasileira. Fica eleito o foro da Comarca de Belém, Estado do Pará, ressalvados os casos em que a lei determine foro diverso.</p>
+          </div>
+
+          <div class="source-item">
+            <strong>&copy; 2026 Ian Dilan Soares do Rosário. Todos os direitos reservados.</strong> Orientação: Prof. MSc. Thiago Rodrigues. Recurso educacional &mdash; não substitui avaliação profissional. Proibida a reprodução, cópia ou redistribuição sem autorização (Lei nº 9.610/1998). Uso institucional mediante licença: <a href="mailto:ianrosariodilan@gmail.com">ianrosariodilan@gmail.com</a>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="global-search-modal" class="modal-backdrop global-search-modal" hidden></div>
+    <div id="qr-classroom-modal" class="modal-backdrop" hidden></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
