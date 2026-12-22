@@ -2270,6 +2270,9 @@ function mountAtlasApp({ user, onLogout }) {
         leftCollapsed: panelState.leftCollapsed,
         rightCollapsed: panelState.rightCollapsed,
         sheetSnap,
+        openAccordionIds: [...sidebarEl.querySelectorAll('details.section-accordion[open]')]
+          .map((d) => d.id)
+          .filter(Boolean),
       };
       if (guidedState.active) exitGuidedMode();
       if (studyState.active) exitStudyMode();
@@ -2305,17 +2308,23 @@ function mountAtlasApp({ user, onLogout }) {
         } else if (formFactor === 'phone') {
           setSheetSnap('peek');
         }
+        sidebarEl.querySelectorAll('details.section-accordion[open]').forEach((d) => {
+          d.open = false;
+        });
         applyPanelCollapseUI();
         const sidebarScrollEl = sidebarEl.querySelector('.sidebar-scroll');
-        if (stepId === 'practice_review') {
-          sidebarEl.querySelector('#btn-sidebar-exams')?.scrollIntoView({ block: 'nearest' });
-        } else if (stepId === 'mri') {
-          const mriAcc = sidebarEl.querySelector('#acc-mri');
-          if (mriAcc && sidebarScrollEl) {
-            mriAcc.scrollIntoView({ block: 'center' });
-          }
-        } else if (sidebarScrollEl) {
+        if (sidebarScrollEl) {
           sidebarScrollEl.scrollTop = 0;
+          if (stepId === 'mri') {
+            const mriAcc = sidebarEl.querySelector('#acc-mri');
+            if (mriAcc) {
+              const mriRect = mriAcc.getBoundingClientRect();
+              const scrollRect = sidebarScrollEl.getBoundingClientRect();
+              if (mriRect.bottom > scrollRect.bottom - 4 || mriRect.top < scrollRect.top + 4) {
+                sidebarScrollEl.scrollTop = Math.max(0, mriAcc.offsetTop - sidebarScrollEl.offsetTop - 6);
+              }
+            }
+          }
         }
         return;
       }
@@ -2336,6 +2345,12 @@ function mountAtlasApp({ user, onLogout }) {
       if (!saved) return;
       panelState.leftCollapsed = Boolean(saved.leftCollapsed);
       panelState.rightCollapsed = Boolean(saved.rightCollapsed);
+      if (Array.isArray(saved.openAccordionIds)) {
+        const openSet = new Set(saved.openAccordionIds);
+        sidebarEl.querySelectorAll('details.section-accordion').forEach((d) => {
+          if (d.id) d.open = openSet.has(d.id);
+        });
+      }
       if (saved.sheetSnap) {
         setSheetSnap(saved.sheetSnap);
       }
@@ -3339,6 +3354,9 @@ function mountAtlasApp({ user, onLogout }) {
       }
       applyPanelCollapseUI();
     }
+    if (welcomeTutorial.isOpen && welcomeTutorial.stage === 'tour') {
+      welcomeTutorial.refreshStep();
+    }
   });
 
   const onEscapeQrModal = (e) => {
@@ -3746,7 +3764,9 @@ function mountAtlasApp({ user, onLogout }) {
           !hasSeenWelcomeTutorialThisSession(user.uid) &&
           !examOverlay.isOpen &&
           !basesPracticeOverlay.isOpen &&
-          !dailyReviewOverlay.isOpen
+          !dailyReviewOverlay.isOpen &&
+          creditsModalEl.hidden &&
+          (!termsModalEl || termsModalEl.hidden)
         ) {
           welcomeTutorial.open({ startStage: 'welcome', manual: false });
         }

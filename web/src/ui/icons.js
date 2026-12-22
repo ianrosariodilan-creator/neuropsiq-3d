@@ -158,7 +158,24 @@ export const iconVolumeOff = (opts) =>
  * para a direita atravessando x=22.6 (desaparecendo como se entrasse na pele) e
  * desce rasgando verticalmente enquanto a linha do corte é desenhada.
  */
-export const iconScalpelDissect = ({ size = 22, className = '' } = {}) => {
+export const iconScalpelDissect = ({ size = 22, className = '', centered = false } = {}) => {
+  const scalpelBodyPaths = `
+    <path d="M 1.9 17.6 C 0.9 17.1 0.8 15.8 1.8 15.1 L 12.9 9.1 L 13.9 10.9 L 2.9 17.2 C 2.5 17.5 2.2 17.7 1.9 17.6 Z" />
+    <path d="M 3.3 14.3 L 4.3 16.3" />
+    <path d="M 4.4 13.7 L 5.4 15.7" />
+    <path d="M 6.0 14.1 L 11.7 11.0" />
+    <path d="M 7.9 11.8 L 9.6 13.4" />
+    <path d="M 9.4 11.0 L 11.1 12.6" />
+    <path d="M 13.3 9.3 L 15.0 8.3 L 15.8 9.6 L 13.9 10.6" />
+    <path d="M 14.3 8.8 L 15.0 10.0" />
+    <path d="M 15.0 8.3 L 22.0 4.9 C 22.4 6.4 21.1 8.4 18.8 9.3 L 16.9 9.8 L 15.8 9.6" />
+    <path d="M 17.6 7.7 L 18.2 8.9" />
+    <path d="M 19.6 6.6 L 20.3 8.1" />
+  `;
+  if (centered) {
+    const cls = className ? ` class="ui-icon ${className}"` : ' class="ui-icon"';
+    return `<svg${cls} width="${size}" height="${size}" viewBox="-0.5 -0.8 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="scalpel-body">${scalpelBodyPaths}</g></svg>`;
+  }
   const cls = className
     ? ` class="ui-icon scalpel-icon-svg ${className}"`
     : ' class="ui-icon scalpel-icon-svg"';
@@ -169,19 +186,7 @@ export const iconScalpelDissect = ({ size = 22, className = '' } = {}) => {
       </clipPath>
     </defs>
     <g class="scalpel-skin-clip" clip-path="url(#scalpel-skin-wall)">
-      <g class="scalpel-body">
-        <path d="M 1.9 17.6 C 0.9 17.1 0.8 15.8 1.8 15.1 L 12.9 9.1 L 13.9 10.9 L 2.9 17.2 C 2.5 17.5 2.2 17.7 1.9 17.6 Z" />
-        <path d="M 3.3 14.3 L 4.3 16.3" />
-        <path d="M 4.4 13.7 L 5.4 15.7" />
-        <path d="M 6.0 14.1 L 11.7 11.0" />
-        <path d="M 7.9 11.8 L 9.6 13.4" />
-        <path d="M 9.4 11.0 L 11.1 12.6" />
-        <path d="M 13.3 9.3 L 15.0 8.3 L 15.8 9.6 L 13.9 10.6" />
-        <path d="M 14.3 8.8 L 15.0 10.0" />
-        <path d="M 15.0 8.3 L 22.0 4.9 C 22.4 6.4 21.1 8.4 18.8 9.3 L 16.9 9.8 L 15.8 9.6" />
-        <path d="M 17.6 7.7 L 18.2 8.9" />
-        <path d="M 19.6 6.6 L 20.3 8.1" />
-      </g>
+      <g class="scalpel-body">${scalpelBodyPaths}</g>
     </g>
     <line class="scalpel-cut-line" x1="22.6" y1="3.4" x2="22.6" y2="20.0" />
   </svg>`;

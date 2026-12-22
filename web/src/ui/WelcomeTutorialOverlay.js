@@ -13,11 +13,15 @@ const TOUR_STEPS = [
   {
     id: 'modes',
     targets: ['#top-mode-bar'],
+    phoneTargets: ['#btn-mobile-menu', '#top-mode-bar', '#btn-global-search'],
     accentTargets: [],
     padding: 6,
     title: 'Três Modos Complementares',
+    phoneTitle: 'Modos, Menu & Busca Rápida',
     description:
       'Alterne no topo entre Bases Neuroanatômicas (5 eixos em camadas), Capítulos DSM-5-TR (circuitos clínicos dos transtornos) e Vídeos 3D (aulas narradas sincronizadas com o modelo).',
+    phoneDescription:
+      'Alterne no topo entre Vídeos, DSM-5-TR e Bases. Toque no menu (canto esquerdo) para abrir módulos, RM e controles 3D, ou na lupa (canto direito) para buscar estruturas, vias e fármacos.',
   },
   {
     id: 'viewport3d',
@@ -27,6 +31,8 @@ const TOUR_STEPS = [
     title: 'Cérebro 3D & Bisturi Dissecar',
     description:
       'Arraste para girar, use a rolagem ou pinça para zoom e clique em qualquer estrutura ou via neural para inspecioná-la. Use o bisturi Dissecar na barra inferior para ocultar estruturas da frente (com Desfazer e Reiniciar).',
+    phoneDescription:
+      'Arraste com um dedo para girar, faça pinça para zoom e toque em qualquer estrutura ou via neural para inspecioná-la. Use o bisturi Dissecar logo abaixo para ocultar estruturas da frente (com Desfazer e Reiniciar).',
   },
   {
     id: 'modules_controls',
@@ -36,6 +42,8 @@ const TOUR_STEPS = [
     title: 'Módulos, Cortes 3D & Busca Rápida',
     description:
       'Na barra esquerda você escolhe o eixo ou capítulo clínico, ajusta opacidade e planos de corte do Córtex em Vidro e localiza qualquer estrutura, via ou fármaco na hora pela lupa ou pelo atalho Ctrl+Q.',
+    phoneDescription:
+      'No menu lateral você escolhe o eixo anatômico ou capítulo clínico, ajusta opacidade e planos de corte do Córtex em Vidro e filtra estruturas, vias ou fármacos pela barra de busca.',
   },
   {
     id: 'mri',
@@ -54,6 +62,8 @@ const TOUR_STEPS = [
     title: 'Aula Guiada, Estudo Ativo & Psicofármacos',
     description:
       'O painel direito traz a função clínica detalhada, o passo a passo da Aula Guiada, o treino Estudo Ativo (Sem Spoiler) para testar reconhecimento no 3D e o Simulador de Psicofármacos.',
+    phoneDescription:
+      'O painel inferior expansível traz a função clínica detalhada, a Aula Guiada passo a passo, o treino Estudo Ativo (Sem Spoiler) e o Simulador de Psicofármacos. Arraste a barra superior ou toque em Tela Cheia.',
   },
   {
     id: 'practice_review',
@@ -66,15 +76,66 @@ const TOUR_STEPS = [
   },
 ];
 
-function isVisibleRect(el) {
+function isPhoneLayout() {
+  return document.documentElement.classList.contains('device-phone');
+}
+
+function resolveStepForDevice(step, isPhone) {
+  if (!step) return step;
+  return {
+    ...step,
+    targets: (isPhone && step.phoneTargets) || step.targets,
+    accentTargets: (isPhone && step.phoneAccentTargets) || step.accentTargets,
+    title: (isPhone && step.phoneTitle) || step.title,
+    description: (isPhone && step.phoneDescription) || step.description,
+  };
+}
+
+function getVisibleClippedRect(el, { clipAboveEl = null } = {}) {
   if (!el) return null;
-  const style = window.getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
-    return null;
+  let node = el;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+      return null;
+    }
+    node = node.parentElement;
   }
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return null;
-  return rect;
+
+  const base = el.getBoundingClientRect();
+  let left = base.left;
+  let top = base.top;
+  let right = base.right;
+  let bottom = base.bottom;
+
+  let parent = el.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const style = window.getComputedStyle(parent);
+    const clipX = /(auto|scroll|hidden|clip)/.test(style.overflowX);
+    const clipY = /(auto|scroll|hidden|clip)/.test(style.overflowY);
+    if (clipX || clipY) {
+      const pRect = parent.getBoundingClientRect();
+      if (clipX) {
+        left = Math.max(left, pRect.left);
+        right = Math.min(right, pRect.right);
+      }
+      if (clipY) {
+        top = Math.max(top, pRect.top);
+        bottom = Math.min(bottom, pRect.bottom);
+      }
+    }
+    parent = parent.parentElement;
+  }
+
+  if (clipAboveEl) {
+    const clipRect = getVisibleClippedRect(clipAboveEl);
+    if (clipRect) {
+      bottom = Math.min(bottom, clipRect.top - 2);
+    }
+  }
+
+  if (right - left < 8 || bottom - top < 8) return null;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 function clamp(val, min, max) {
@@ -171,7 +232,21 @@ export class WelcomeTutorialOverlay {
 
     document.addEventListener('keydown', this._onKeyDown, true);
     window.addEventListener('resize', this._onResizeOrScroll, { passive: true });
+    window.addEventListener('orientationchange', this._onResizeOrScroll, { passive: true });
     window.addEventListener('scroll', this._onResizeOrScroll, { capture: true, passive: true });
+    window.visualViewport?.addEventListener('resize', this._onResizeOrScroll, { passive: true });
+    window.visualViewport?.addEventListener('scroll', this._onResizeOrScroll, { passive: true });
+  }
+
+  _setAppShellTourClass(active) {
+    document.getElementById('app-shell')?.classList.toggle('is-tutorial-tour', Boolean(active));
+  }
+
+  refreshStep() {
+    if (!this.isOpen) return;
+    if (this.stage === 'tour') {
+      this._renderTourStep();
+    }
   }
 
   open({ startStage = 'welcome' } = {}) {
@@ -198,6 +273,7 @@ export class WelcomeTutorialOverlay {
     this._openSeq += 1;
     this._cancelPendingGeometry();
     this.isOpen = false;
+    this._setAppShellTourClass(false);
     this.onMarkSessionSeen?.();
 
     if (this._layoutCaptured) {
@@ -216,9 +292,13 @@ export class WelcomeTutorialOverlay {
 
   dispose() {
     this._cancelPendingGeometry();
+    this._setAppShellTourClass(false);
     document.removeEventListener('keydown', this._onKeyDown, true);
     window.removeEventListener('resize', this._onResizeOrScroll);
+    window.removeEventListener('orientationchange', this._onResizeOrScroll);
     window.removeEventListener('scroll', this._onResizeOrScroll, true);
+    window.visualViewport?.removeEventListener('resize', this._onResizeOrScroll);
+    window.visualViewport?.removeEventListener('scroll', this._onResizeOrScroll);
     if (this.rootEl) {
       this.rootEl.hidden = true;
       this.rootEl.innerHTML = '';
@@ -278,6 +358,7 @@ export class WelcomeTutorialOverlay {
 
   _renderWelcome() {
     if (!this.rootEl) return;
+    this._setAppShellTourClass(false);
     this.rootEl.classList.remove('is-tour-stage');
     const checkedAttr = this.dontShowAgain ? 'checked' : '';
 
@@ -294,33 +375,35 @@ export class WelcomeTutorialOverlay {
             </button>
           </div>
 
-          <p class="tutorial-welcome-lead">
-            Explore neuroanatomia estereotáxica 3D (MNI152), cortes reais de Ressonância Magnética sincronizados e os circuitos clínicos do DSM-5-TR em um único ambiente de estudo.
-          </p>
+          <div class="tutorial-welcome-body">
+            <p class="tutorial-welcome-lead">
+              Explore neuroanatomia estereotáxica 3D (MNI152), cortes reais de Ressonância Magnética sincronizados e os circuitos clínicos do DSM-5-TR em um único ambiente de estudo.
+            </p>
 
-          <ul class="tutorial-feature-list">
-            <li class="tutorial-feature-row">
-              <span class="tutorial-feature-icon">${iconScalpelDissect({ size: 18 })}</span>
-              <div>
-                <strong>Exploração 3D, Bisturi Dissecar &amp; RM</strong>
-                <span>Gire o modelo, remova estruturas da frente e compare fatias T1, T2 e Post-Mortem em tempo real.</span>
-              </div>
-            </li>
-            <li class="tutorial-feature-row">
-              <span class="tutorial-feature-icon">${iconBookOpen({ size: 16 })}</span>
-              <div>
-                <strong>Aula Guiada, Estudo Ativo &amp; Psicofármacos</strong>
-                <span>Acompanhe explicações passo a passo, teste reconhecimento sem spoiler e simule intervenções clínicas.</span>
-              </div>
-            </li>
-            <li class="tutorial-feature-row">
-              <span class="tutorial-feature-icon">${iconChecklist({ size: 16 })}</span>
-              <div>
-                <strong>Prática Seccional, Flashcards &amp; Revisão Diária</strong>
-                <span>Questões comentadas, identificação em cortes de RM e repetição espaçada de 5 minutos.</span>
-              </div>
-            </li>
-          </ul>
+            <ul class="tutorial-feature-list">
+              <li class="tutorial-feature-row">
+                <div class="tutorial-feature-icon" aria-hidden="true">${iconScalpelDissect({ size: 17, centered: true })}</div>
+                <div class="tutorial-feature-copy">
+                  <strong>Exploração 3D, Bisturi Dissecar &amp; RM</strong>
+                  <span class="tutorial-feature-desc">Gire o modelo, remova estruturas da frente e compare fatias T1, T2 e Post-Mortem em tempo real.</span>
+                </div>
+              </li>
+              <li class="tutorial-feature-row">
+                <div class="tutorial-feature-icon" aria-hidden="true">${iconBookOpen({ size: 16 })}</div>
+                <div class="tutorial-feature-copy">
+                  <strong>Aula Guiada, Estudo Ativo &amp; Psicofármacos</strong>
+                  <span class="tutorial-feature-desc">Acompanhe explicações passo a passo, teste reconhecimento sem spoiler e simule intervenções clínicas.</span>
+                </div>
+              </li>
+              <li class="tutorial-feature-row">
+                <div class="tutorial-feature-icon" aria-hidden="true">${iconChecklist({ size: 16 })}</div>
+                <div class="tutorial-feature-copy">
+                  <strong>Prática Seccional, Flashcards &amp; Revisão Diária</strong>
+                  <span class="tutorial-feature-desc">Questões comentadas, identificação em cortes de RM e repetição espaçada de 5 minutos.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
 
           <div class="tutorial-welcome-footer">
             <label class="tutorial-dont-show-label">
@@ -356,9 +439,11 @@ export class WelcomeTutorialOverlay {
 
   _renderTourStep() {
     if (!this.rootEl) return;
-    const step = TOUR_STEPS[this.stepIndex];
+    const isPhone = isPhoneLayout();
+    const step = resolveStepForDevice(TOUR_STEPS[this.stepIndex], isPhone);
     if (!step) return;
 
+    this._setAppShellTourClass(true);
     this.rootEl.classList.add('is-tour-stage');
     this.onPrepareStep?.(step.id);
 
@@ -456,26 +541,32 @@ export class WelcomeTutorialOverlay {
   }
 
   _positionTourCardAndCutouts() {
-    const step = TOUR_STEPS[this.stepIndex];
+    const isPhone = isPhoneLayout();
+    const step = resolveStepForDevice(TOUR_STEPS[this.stepIndex], isPhone);
     const svgEl = this.rootEl?.querySelector('#tutorial-spotlight-svg');
     const cardEl = this.rootEl?.querySelector('#tutorial-tour-card');
     if (!step || !svgEl || !cardEl) return;
 
-    const vw = window.innerWidth || 1440;
-    const vh = window.innerHeight || 900;
+    const rootRect = this.rootEl.getBoundingClientRect();
+    const vw = Math.round(rootRect.width || window.innerWidth || 1440);
+    const vh = Math.round(rootRect.height || window.innerHeight || 900);
     const pad = step.padding ?? 6;
+    const inspectorEl = document.querySelector('#inspector');
 
     const targetRects = [];
     for (const sel of step.targets || []) {
       const el = document.querySelector(sel);
-      const r = isVisibleRect(el);
+      const r =
+        isPhone && sel === '#viewport'
+          ? getVisibleClippedRect(el, { clipAboveEl: inspectorEl })
+          : getVisibleClippedRect(el);
       if (r) targetRects.push(r);
     }
 
     const accentRects = [];
     for (const sel of step.accentTargets || []) {
       const el = document.querySelector(sel);
-      const r = isVisibleRect(el);
+      const r = getVisibleClippedRect(el);
       if (r) accentRects.push(r);
     }
 
@@ -483,8 +574,9 @@ export class WelcomeTutorialOverlay {
     const accentCutouts = accentRects.map((r) => clampRectToViewport(r, 6, vw, vh));
 
     svgEl.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
-    svgEl.setAttribute('width', String(vw));
-    svgEl.setAttribute('height', String(vh));
+    svgEl.setAttribute('preserveAspectRatio', 'none');
+    svgEl.removeAttribute('width');
+    svgEl.removeAttribute('height');
 
     const maskRectsHtml = maskCutouts
       .map(
@@ -524,30 +616,140 @@ export class WelcomeTutorialOverlay {
     cardEl.style.right = '';
     cardEl.style.top = '';
     cardEl.style.bottom = '';
-    const cardRect = cardEl.getBoundingClientRect();
-    const cardW = cardRect.width || Math.min(380, vw - 24);
-    const cardH = cardRect.height || 240;
+    cardEl.style.width = '';
+    cardEl.style.maxHeight = '';
 
     const union = computeUnionRect(targetRects);
+    const sidebarRect = getVisibleClippedRect(document.querySelector('#sidebar'));
+    const inspectorRect = getVisibleClippedRect(inspectorEl);
+    const viewportRect = getVisibleClippedRect(document.querySelector('#viewport'));
 
-    if (vw < 900) {
-      const anchorTop =
-        step.id === 'inspector' ||
-        step.id === 'viewport3d' ||
-        (union && (union.top + union.bottom) * 0.5 > vh * 0.5);
-      cardEl.style.left = '12px';
-      cardEl.style.right = '12px';
-      if (anchorTop) {
-        cardEl.style.top = '12px';
-      } else {
-        cardEl.style.bottom = '12px';
+    if (isPhone || vw < 960 || vh < 540) {
+      let left = 10;
+      let top = 10;
+
+      if (step.id === 'modules_controls' || step.id === 'mri' || step.id === 'practice_review') {
+        if (sidebarRect && vw - sidebarRect.right >= 240) {
+          const cardW = Math.min(360, Math.floor(vw - sidebarRect.right - 20));
+          cardEl.style.width = `${cardW}px`;
+          cardEl.style.maxHeight = `${Math.max(136, vh - 20)}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = Math.round(sidebarRect.right + 10);
+          top = Math.round(
+            clamp(
+              union ? (union.top + union.bottom) * 0.5 - cRect.height * 0.5 : (vh - cRect.height) * 0.5,
+              10,
+              Math.max(10, vh - cRect.height - 10)
+            )
+          );
+        } else {
+          const cutBottom = union ? union.bottom + pad : 0;
+          const cutTop = union ? union.top - pad : vh;
+          const spaceBelow = vh - cutBottom - 18;
+          const spaceAbove = cutTop - 18;
+          const placeBelow = !union || spaceBelow >= spaceAbove;
+          const availH = Math.max(136, Math.floor(placeBelow ? spaceBelow : spaceAbove));
+          cardEl.style.width = `${vw - 20}px`;
+          cardEl.style.maxHeight = `${Math.min(vh - 20, availH)}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = 10;
+          top = placeBelow
+            ? Math.round(
+                clamp(
+                  vh - cRect.height - 10,
+                  Math.ceil(cutBottom + 8),
+                  Math.max(10, vh - cRect.height - 10)
+                )
+              )
+            : Math.round(
+                clamp(10, 10, Math.max(10, Math.floor(cutTop - cRect.height - 8)))
+              );
+        }
+      } else if (step.id === 'modes') {
+        const cutBottom = union ? union.bottom + pad : 52;
+        const availH = Math.max(136, Math.floor(vh - cutBottom - 18));
+        const cardW = Math.min(400, vw - 20);
+        cardEl.style.width = `${cardW}px`;
+        cardEl.style.maxHeight = `${availH}px`;
+        const cRect = cardEl.getBoundingClientRect();
+        left = Math.round((vw - cRect.width) * 0.5);
+        top = Math.round(clamp(cutBottom + 10, 10, Math.max(10, vh - cRect.height - 10)));
+      } else if (step.id === 'viewport3d') {
+        const topBarRect = getVisibleClippedRect(document.querySelector('#top-mode-bar'));
+        const dissectCut = accentCutouts[0] || null;
+        const inspRect = isPhone ? inspectorRect : null;
+        const minTop = topBarRect && vh >= 430 ? Math.ceil(topBarRect.bottom + 10) : 10;
+        const maxBottom = dissectCut
+          ? Math.floor(dissectCut.y - 8)
+          : inspRect
+          ? Math.floor(inspRect.top - 10)
+          : vh - 10;
+        const bandH = maxBottom - minTop;
+
+        if (bandH < 148 && dissectCut && dissectCut.x >= 240) {
+          const cardW = Math.min(320, Math.floor(dissectCut.x - 18));
+          cardEl.style.width = `${cardW}px`;
+          cardEl.style.maxHeight = `${Math.max(
+            132,
+            (inspRect ? Math.floor(inspRect.top) : vh) - 20
+          )}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = 10;
+          top = Math.round(
+            clamp(
+              (vh - cRect.height) * 0.5,
+              10,
+              Math.max(
+                10,
+                (inspRect ? Math.floor(inspRect.top - cRect.height - 8) : vh - cRect.height - 10)
+              )
+            )
+          );
+        } else {
+          const cardW = Math.min(vw >= 540 ? 430 : 380, vw - 20);
+          cardEl.style.width = `${cardW}px`;
+          cardEl.style.maxHeight = `${Math.max(136, bandH)}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = Math.round((vw - cRect.width) * 0.5);
+          top = Math.round(clamp(minTop, 10, Math.max(10, maxBottom - cRect.height)));
+        }
+      } else if (step.id === 'inspector') {
+        const refRect = inspectorRect || union;
+        if (!isPhone && refRect && refRect.left >= 250) {
+          const cardW = Math.min(360, Math.floor(refRect.left - 24));
+          cardEl.style.width = `${cardW}px`;
+          cardEl.style.maxHeight = `${Math.max(136, vh - 20)}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = Math.round(clamp(refRect.left - cRect.width - 12, 10, vw - cRect.width - 10));
+          top = Math.round(
+            clamp((vh - cRect.height) * 0.5, 10, Math.max(10, vh - cRect.height - 10))
+          );
+        } else {
+          const cutTop = refRect ? refRect.top - pad : vh * 0.54;
+          const availAbove = Math.max(132, Math.floor(cutTop - 16));
+          const cardW = Math.min(vw >= 540 ? 450 : 380, vw - 20);
+          cardEl.style.width = `${cardW}px`;
+          cardEl.style.maxHeight = `${availAbove}px`;
+          const cRect = cardEl.getBoundingClientRect();
+          left = Math.round((vw - cRect.width) * 0.5);
+          top = Math.round(
+            clamp(
+              (cutTop - cRect.height) * 0.5,
+              8,
+              Math.max(8, Math.floor(cutTop - cRect.height - 6))
+            )
+          );
+        }
       }
+
+      cardEl.style.left = `${left}px`;
+      cardEl.style.top = `${top}px`;
       return;
     }
 
-    const sidebarRect = isVisibleRect(document.querySelector('#sidebar'));
-    const inspectorRect = isVisibleRect(document.querySelector('#inspector'));
-    const viewportRect = isVisibleRect(document.querySelector('#viewport'));
+    const cardRect = cardEl.getBoundingClientRect();
+    const cardW = cardRect.width || Math.min(380, vw - 24);
+    const cardH = cardRect.height || 240;
     let left = Math.round((vw - cardW) * 0.5);
     let top = Math.round((vh - cardH) * 0.5);
 
