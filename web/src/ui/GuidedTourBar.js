@@ -18,6 +18,7 @@ import {
   iconPlay,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
+import { getScrollBehavior, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
 
 const SHORT_DISORDER_NAMES = {
   tag: 'TAG',
@@ -92,8 +93,7 @@ export class GuidedTourBar {
 
     this._onKeyDown = (e) => {
       if (!this.active) return;
-      const tag = e.target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (shouldIgnoreGlobalShortcut(e)) return;
 
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -260,7 +260,10 @@ export class GuidedTourBar {
 
   _updateActiveAnchor(targetId) {
     this.rootEl.querySelectorAll('.guided-anchor-pill').forEach((pill) => {
-      pill.classList.toggle('is-active', pill.dataset.target === targetId);
+      const active = pill.dataset.target === targetId;
+      pill.classList.toggle('is-active', active);
+      if (active) pill.setAttribute('aria-current', 'true');
+      else pill.removeAttribute('aria-current');
     });
   }
 
@@ -301,7 +304,7 @@ export class GuidedTourBar {
         this._manualScrollTarget = targetId;
         this._manualScrollUntil = Date.now() + 550;
         this._updateActiveAnchor(targetId);
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        targetEl.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
       });
     });
   }
@@ -317,7 +320,7 @@ export class GuidedTourBar {
               <span class="guided-badge">${this.submoduleLabel}</span>
             </div>
             <div class="guided-top-actions">
-              <button type="button" id="btn-guided-exit" class="guided-icon-btn guided-exit-btn" title="Sair (Esc)">✕</button>
+              <button type="button" id="btn-guided-exit" class="guided-icon-btn guided-exit-btn" title="Sair (Esc)" aria-label="Sair da Aula Guiada">${iconClose({ size: 13 })}</button>
             </div>
           </div>
           <div class="guided-prep-msg">
@@ -369,14 +372,14 @@ export class GuidedTourBar {
           { id: 'guided-sec-mediators', label: 'Mediadores → Sintomas' },
         ];
         anchorsHtml = `
-          <div class="guided-anchor-bar" role="tablist" aria-label="Navegação do Passo">
+          <nav class="guided-anchor-bar" aria-label="Seções deste passo">
             ${pills
               .map(
                 (p, i) =>
-                  `<button type="button" class="guided-anchor-pill ${i === 0 ? 'is-active' : ''}" data-target="${p.id}">${p.label}</button>`
+                  `<button type="button" class="guided-anchor-pill ${i === 0 ? 'is-active' : ''}" ${i === 0 ? 'aria-current="true"' : ''} data-target="${p.id}">${p.label}</button>`
               )
               .join('')}
-          </div>
+          </nav>
         `;
 
         const keyPointsHtml = step.keyPoints.map((pt) => `<li>${pt}</li>`).join('');
@@ -453,14 +456,14 @@ export class GuidedTourBar {
         anchorsHtml =
           legacyPills.length > 0
             ? `
-          <div class="guided-anchor-bar" role="tablist" aria-label="Navegação do Passo">
+          <nav class="guided-anchor-bar" aria-label="Seções deste passo">
             ${legacyPills
               .map(
                 (p, i) =>
-                  `<button type="button" class="guided-anchor-pill ${i === 0 ? 'is-active' : ''}" data-target="${p.id}">${p.label}</button>`
+                  `<button type="button" class="guided-anchor-pill ${i === 0 ? 'is-active' : ''}" ${i === 0 ? 'aria-current="true"' : ''} data-target="${p.id}">${p.label}</button>`
               )
               .join('')}
-          </div>`
+          </nav>`
             : '';
 
         bodyHtml = `
@@ -519,13 +522,15 @@ export class GuidedTourBar {
               id="btn-guided-play"
               class="guided-icon-btn guided-play-mini ${this.isPlaying ? 'is-playing' : ''}"
               title="${this.isPlaying ? 'Pausar reprodução automática' : 'Reproduzir passos (8s)'}"
-              aria-label="Play ou Pausar"
+              aria-pressed="${this.isPlaying}"
+              aria-label="${this.isPlaying ? 'Pausar reprodução automática' : 'Reproduzir passos automaticamente'}"
             >${this.isPlaying ? `${iconPause({ size: 12 })}<span class="guided-play-timer">8s</span>` : iconPlay({ size: 12 })}</button>
             <button
               type="button"
               id="btn-guided-collapse"
               class="guided-icon-btn"
               title="${this.isCollapsed ? 'Expandir card da aula' : 'Recolher card e centralizar 3D'}"
+              aria-expanded="${!this.isCollapsed}"
               aria-label="${this.isCollapsed ? 'Expandir card' : 'Recolher card'}"
             >${this.isCollapsed ? '▴' : '▾'}</button>
             <button

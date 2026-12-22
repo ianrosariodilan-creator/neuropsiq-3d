@@ -22,6 +22,7 @@ import { PathwayRenderer } from './pathways.js';
 import { FiberTractRenderer } from './FiberTractRenderer.js';
 import { LabelOverlay } from './LabelOverlay.js';
 import { MriSlice3D } from './MriSlice3D.js';
+import { describeRasTopography, prefersReducedMotion } from '../utils/a11y.js';
 
 export const CAMERA_PRESETS = {
   anterolateral: { pos: [-165, 62, -160], target: [0, -6, -8] },
@@ -83,12 +84,20 @@ function createAlertHaloTexture() {
 }
 
 export class AtlasViewer {
-  constructor(container, { onSelect, onHover, onDisambiguateTap, onDissectStateChange } = {}) {
+  constructor(
+    container,
+    { onSelect, onHover, onDisambiguateTap, onDissectStateChange, onA11yAnnounce, onSceneItemsChange } = {}
+  ) {
     this.container = container;
     this.onSelect = onSelect;
     this.onHover = onHover;
     this.onDisambiguateTap = onDisambiguateTap;
     this.onDissectStateChange = onDissectStateChange;
+    this.onA11yAnnounce = onA11yAnnounce;
+    this.onSceneItemsChange = onSceneItemsChange;
+    this._keyboardCandidateIndex = -1;
+    this._keyboardCandidateObject = null;
+    this._lastSceneItemsKey = '';
 
     this._dissectUndoStack = [];
     this._dissectRedoStack = [];
@@ -200,7 +209,17 @@ export class AtlasViewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.localClippingEnabled = true;
-    this.container.appendChild(this.renderer.domElement);
+    const dom = this.renderer.domElement;
+    dom.id = 'viewport-canvas-target';
+    dom.tabIndex = 0;
+    dom.dataset.a11yCanvas = 'true';
+    dom.setAttribute('role', 'application');
+    dom.setAttribute('aria-roledescription', 'Visualizador neuroanatômico 3D interativo');
+    dom.setAttribute(
+      'aria-label',
+      'Cérebro 3D MNI152. Use as setas para girar, mais e menos para zoom, colchetes para percorrer estruturas visíveis, Enter para selecionar, D para dissecar, Z para desfazer ou interrogação para atalhos.'
+    );
+    this.container.appendChild(dom);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -1017,6 +1036,14 @@ export class AtlasViewer {
   }
 
   _tweenTo(posArr, targetArr, durationMs = 600) {
+    if (prefersReducedMotion()) {
+      this.cameraTween = null;
+      this.camera.position.set(...posArr);
+      this.controls.target.set(...targetArr);
+      this.controls.update();
+      this.requestRender(6);
+      return;
+    }
     this.cameraTween = {
       startPos: this.camera.position.clone(),
       endPos: new THREE.Vector3(...posArr),
@@ -1026,6 +1053,185 @@ export class AtlasViewer {
       duration: durationMs / 1000,
     };
     this.requestRender(6);
+  }
+
+  getAccessibleSceneItems() {
+    const centroidsMap =
+      this.allCentroids && Object.keys(this.allCentroids).length > 0
+        ? this.allCentroids
+        : this.centroids;
+    const items = [];
+    const seenStruct = new Set();
+
+    const addMeshItem = (mesh) => {
+      if (!mesh || !mesh.visible) return;
+      const ud = mesh.userData || {};
+      if (!ud.id) return;
+      if (ud.kind === 'structure' || ud.kind === 'tract') {
+        if (seenStruct.has(ud.id)) return;
+        seenStruct.add(ud.id);
+        const entry = centroidsMap?.[ud.id];
+        items.push({
+          kind: ud.kind,
+          id: ud.id,
+          name: ud.name || entry?.name || ud.id,
+          hemisphere: ud.hemisphere || null,
+          topography: describeRasTopography(entry, this.hemiFilter !== 'both' ? this.hemiFilter : null),
+          object: mesh,
+        });
+      }
+    };
+
+    if (this.layers.structures) {
+      for (const m of this.structureMeshes) addMeshItem(m);
+      for (const m of this.basesMeshes) addMeshItem(m);
+      for (const entry of this.fiberTractRenderer?.tractEntries || []) {
+        if (entry?.lineObj?.visible) addMeshItem(entry.lineObj);
+      }
+    }
+
+    if (this.layers.pathways && this.pathwayRenderer?.tubeMeshes?.length) {
+      const seenPw = new Set();
+      for (const tube of this.pathwayRenderer.tubeMeshes) {
+        if (!tube.visible) continue;
+        const idx = tube.userData?.pathwayIndex;
+        if (typeof idx !== 'number' || seenPw.has(idx)) continue;
+        seenPw.add(idx);
+        const pw = this.activeSubmodule?.pathways?.[idx];
+        items.push({
+          kind: 'pathway',
+          pathwayIndex: idx,
+          name: pw?.name || tube.userData?.name || `Via ${idx + 1}`,
+          topography: 'via de conexão neural',
+          object: tube,
+        });
+      }
+    }
+
+    return items;
+  }
+
+  _notifySceneItemsChange() {
+    if (typeof this.onSceneItemsChange !== 'function') return;
+    const items = this.getAccessibleSceneItems();
+    const selUd = this.selectedObject?.userData;
+    const selKey = selUd
+      ? selUd.kind === 'pathway'
+        ? `pw:${selUd.pathwayIndex}`
+        : `${selUd.kind}:${selUd.id}`
+      : '';
+    const key = `${items.map((it) => (it.kind === 'pathway' ? `pw:${it.pathwayIndex}` : it.id)).join(',')}|${selKey}|${this.labelOverlay?.studyState?.active ? 's' : 'n'}`;
+    if (key === this._lastSceneItemsKey) return;
+    this._lastSceneItemsKey = key;
+    this.onSceneItemsChange(items);
+  }
+
+  orbitByKeyboard(dAzimuthRad = 0, dPolarRad = 0) {
+    this.cameraTween = null;
+    const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    const spherical = new THREE.Spherical().setFromVector3(offset);
+    spherical.theta += dAzimuthRad;
+    spherical.phi = THREE.MathUtils.clamp(spherical.phi + dPolarRad, 0.12, Math.PI - 0.12);
+    offset.setFromSpherical(spherical);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+    this.requestRender(4);
+  }
+
+  panByKeyboard(dx = 0, dy = 0) {
+    this.cameraTween = null;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(dx);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1).multiplyScalar(dy);
+    const delta = right.add(up);
+    this.camera.position.add(delta);
+    this.controls.target.add(delta);
+    this.controls.update();
+    this.requestRender(4);
+  }
+
+  zoomByKeyboard(factor = 1.0) {
+    this.cameraTween = null;
+    const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    const nextLen = THREE.MathUtils.clamp(
+      offset.length() * factor,
+      this.controls.minDistance,
+      this.controls.maxDistance
+    );
+    offset.setLength(nextLen);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+    this.requestRender(4);
+  }
+
+  cycleKeyboardCandidate(step = 1) {
+    const items = this.getAccessibleSceneItems();
+    if (items.length === 0) {
+      this._keyboardCandidateIndex = -1;
+      this._keyboardCandidateObject = null;
+      this.onA11yAnnounce?.('Nenhuma estrutura visível nesta camada.');
+      return null;
+    }
+
+    const total = items.length;
+    if (this._keyboardCandidateIndex < 0 || this._keyboardCandidateIndex >= total) {
+      this._keyboardCandidateIndex = step >= 0 ? 0 : total - 1;
+    } else {
+      this._keyboardCandidateIndex = (this._keyboardCandidateIndex + step + total) % total;
+    }
+
+    const item = items[this._keyboardCandidateIndex];
+    this._keyboardCandidateObject = item.object;
+
+    if (this.labelOverlay.studyState.active) {
+      // Sem spoiler: destaca visualmente o candidato sem ativar rótulo textual nem revelar nome
+      this.externalFocus =
+        item.kind === 'pathway'
+          ? { kind: 'pathway', pathwayIndex: item.pathwayIndex }
+          : { kind: item.kind, id: item.id };
+      this._refreshCrossHighlight();
+      this.requestRender(4);
+      const isMystery = this.labelOverlay.studyState.hideAllLabels || !this.labelOverlay.studyState.revealedName;
+      if (isMystery) {
+        this.onA11yAnnounce?.(
+          `Alvo ${this._keyboardCandidateIndex + 1} de ${total} — ${item.topography}. Pressione Enter para escolher.`
+        );
+      } else {
+        this.onA11yAnnounce?.(
+          `${this._keyboardCandidateIndex + 1} de ${total}: ${item.name} (${item.topography}).`
+        );
+      }
+      return item;
+    }
+
+    if (item.kind === 'pathway') {
+      this.setExternalFocus({ kind: 'pathway', pathwayIndex: item.pathwayIndex });
+      this.onA11yAnnounce?.(
+        `Via ${this._keyboardCandidateIndex + 1} de ${total}: ${item.name}. Pressione Enter para inspecionar.`
+      );
+    } else {
+      this.setExternalFocus({ kind: item.kind, id: item.id });
+      this.onA11yAnnounce?.(
+        `Estrutura ${this._keyboardCandidateIndex + 1} de ${total}: ${item.name} (${item.topography}). Pressione Enter para inspecionar ou D para dissecar.`
+      );
+    }
+    return item;
+  }
+
+  activateKeyboardCandidate() {
+    if (this._keyboardCandidateObject && this._keyboardCandidateObject.visible) {
+      if (this.directDissectMode) {
+        this._dissectObject(this._keyboardCandidateObject);
+        return;
+      }
+      this._commitSelectedObject(this._keyboardCandidateObject);
+      return;
+    }
+    const items = this.getAccessibleSceneItems();
+    if (items.length > 0) {
+      this._keyboardCandidateIndex = 0;
+      this._keyboardCandidateObject = items[0].object;
+      this._commitSelectedObject(items[0].object);
+    }
   }
 
   _getCandidateMeshesForId(sid) {
@@ -1391,6 +1597,7 @@ export class AtlasViewer {
         this.activeSubmodule.pathways.length > 0
     );
     this.pathwayRenderer.setVisible(this.layers.pathways && hasActivePathways);
+    this._notifySceneItemsChange();
   }
 
   _getDissectKeyForObject(obj) {
@@ -1974,6 +2181,103 @@ export class AtlasViewer {
       }
     };
 
+    this._onCanvasKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const stepAng = 0.14;
+      const panStep = 12;
+      switch (e.key) {
+        case 'ArrowLeft':
+          e.preventDefault();
+          if (e.shiftKey) this.panByKeyboard(-panStep, 0);
+          else this.orbitByKeyboard(stepAng, 0);
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          if (e.shiftKey) this.panByKeyboard(panStep, 0);
+          else this.orbitByKeyboard(-stepAng, 0);
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          if (e.shiftKey) this.panByKeyboard(0, panStep);
+          else this.orbitByKeyboard(0, -stepAng);
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          if (e.shiftKey) this.panByKeyboard(0, -panStep);
+          else this.orbitByKeyboard(0, stepAng);
+          break;
+        case '+':
+        case '=':
+          e.preventDefault();
+          this.zoomByKeyboard(0.86);
+          break;
+        case '-':
+        case '_':
+          e.preventDefault();
+          this.zoomByKeyboard(1.16);
+          break;
+        case '0':
+        case 'Home':
+          e.preventDefault();
+          this.setCameraPreset('anterolateral', true);
+          this.onA11yAnnounce?.('Câmera reposicionada para a vista 3/4 anterolateral.');
+          break;
+        case '[':
+        case 'PageUp':
+          e.preventDefault();
+          this.cycleKeyboardCandidate(-1);
+          break;
+        case ']':
+        case 'PageDown':
+          e.preventDefault();
+          this.cycleKeyboardCandidate(1);
+          break;
+        case 'Enter':
+        case ' ':
+          e.preventDefault();
+          this.activateKeyboardCandidate();
+          break;
+        case 'd':
+        case 'D':
+          e.preventDefault();
+          if (
+            !this.selectedObject &&
+            this._keyboardCandidateObject &&
+            this._keyboardCandidateObject.visible &&
+            !this.labelOverlay.studyState.active
+          ) {
+            this._dissectObject(this._keyboardCandidateObject);
+          } else {
+            this.triggerDissectButton();
+          }
+          break;
+        case 'z':
+        case 'Z':
+          e.preventDefault();
+          this.undoDissection();
+          break;
+        case 'Escape':
+          if (this.externalFocus || this.selectedObject || this.directDissectMode) {
+            e.preventDefault();
+            this._keyboardCandidateObject = null;
+            this.externalFocus = null;
+            if (this.directDissectMode) {
+              this.directDissectMode = false;
+              this._emitDissectState({ cutPerformed: false });
+            }
+            if (!this.labelOverlay.studyState.active) {
+              this.selectedObject = null;
+              this.onSelect?.(null);
+            }
+            this._refreshCrossHighlight();
+            this.onA11yAnnounce?.('Seleção 3D limpa.');
+          }
+          break;
+        default:
+          break;
+      }
+    };
+
     this._resizeObserver = new ResizeObserver(() => this._onResize());
     this._resizeObserver.observe(this.container);
 
@@ -1982,6 +2286,7 @@ export class AtlasViewer {
     dom.addEventListener('pointerleave', this._onPointerLeave);
     dom.addEventListener('pointercancel', this._onPointerCancel);
     dom.addEventListener('pointerup', this._onPointerUp);
+    dom.addEventListener('keydown', this._onCanvasKeyDown);
     window.addEventListener('resize', this._onResize);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
   }
@@ -2121,8 +2426,9 @@ export class AtlasViewer {
     this.alertHalosGroup.visible = hasAlertAnimation;
 
     if (hasAlertAnimation) {
+      const reduced = prefersReducedMotion();
       this._alertPulseElapsed += dt;
-      const pulse01 = 0.5 + 0.5 * Math.sin(this._alertPulseElapsed * 4.8);
+      const pulse01 = reduced ? 0.72 : 0.5 + 0.5 * Math.sin(this._alertPulseElapsed * 4.8);
       for (const mesh of this.structureMeshes) {
         if (!mesh.visible) continue;
         const alertInfo = this._alertMap.get(mesh.userData.id);
@@ -2132,15 +2438,18 @@ export class AtlasViewer {
       }
       for (const item of this._alertSprites) {
         item.sprite.visible = !isolatedPwNodes || isolatedPwNodes.has(item.sid);
-        const s = item.baseScale * (0.9 + 0.24 * pulse01);
+        const s = item.baseScale * (reduced ? 1.0 : 0.9 + 0.24 * pulse01);
         item.sprite.scale.set(s, s, 1);
-        item.sprite.material.opacity = 0.42 + 0.44 * pulse01;
+        item.sprite.material.opacity = reduced ? 0.68 : 0.42 + 0.44 * pulse01;
       }
     }
 
     if (this.pulsingStructureId) {
+      const reduced = prefersReducedMotion();
       this._pulseElapsed += dt;
-      const pulseIntensity = 0.42 + 0.55 * (0.5 + 0.5 * Math.sin(this._pulseElapsed * 5.2));
+      const pulseIntensity = reduced
+        ? 0.78
+        : 0.42 + 0.55 * (0.5 + 0.5 * Math.sin(this._pulseElapsed * 5.2));
       for (const mesh of this.structureMeshes) {
         if (mesh.userData.id === this.pulsingStructureId && mesh.visible && 'emissiveIntensity' in mesh.material) {
           mesh.material.emissiveIntensity = pulseIntensity;
@@ -2245,6 +2554,7 @@ export class AtlasViewer {
     dom.removeEventListener('pointerleave', this._onPointerLeave);
     dom.removeEventListener('pointercancel', this._onPointerCancel);
     dom.removeEventListener('pointerup', this._onPointerUp);
+    dom.removeEventListener('keydown', this._onCanvasKeyDown);
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.controls.removeEventListener('start', this._onControlsStart);

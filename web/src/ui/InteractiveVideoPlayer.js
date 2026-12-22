@@ -15,12 +15,15 @@ import {
   stopMriDisclaimerAudio,
 } from '../utils/mriClinicalDisclaimer.js';
 import {
+  iconClose,
+  iconFileText,
   iconPause,
   iconPlay,
   iconRotateCcw,
   iconSkipBack,
   iconSkipFwd,
 } from './icons.js';
+import { announcePolite, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
 
 const WATCHED_STORAGE_KEY = 'neuropsiq_watched_videos_v1';
 
@@ -332,10 +335,7 @@ export class InteractiveVideoPlayer {
     this._onKeyDown = (e) => {
       if (!this.active) return;
       if (this.callbacks.isModalOpen?.()) return;
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
-        return;
-      }
+      if (shouldIgnoreGlobalShortcut(e)) return;
       if (e.code === 'Space') {
         e.preventDefault();
         if (this.state === 'playing') this.pause({ reason: 'shortcut' });
@@ -1919,6 +1919,7 @@ export class InteractiveVideoPlayer {
     const chapterMarkers = this.clinicalScenes
       .map((sc, idx) => {
         const leftPct = clamp((sc.startSec / dur) * 100, 0, 99.2);
+        const capLabel = escapeHtml(sc.title || sc.badge || '');
         return `
           <button
             type="button"
@@ -1926,19 +1927,51 @@ export class InteractiveVideoPlayer {
             data-scene-idx="${idx}"
             data-seek-sec="${sc.startSec}"
             style="left:${leftPct.toFixed(2)}%"
-            title="Cap. ${idx + 1}: ${escapeHtml(sc.title || sc.badge || '')}"
+            aria-label="Capítulo ${idx + 1}: ${capLabel}"
+            title="Cap. ${idx + 1}: ${capLabel}"
           ></button>`;
       })
       .join('');
 
+    const transcriptHtml = this.clinicalScenes
+      .map((sc, scIdx) => {
+        const lines = Array.isArray(sc.subtitles) && sc.subtitles.length > 0
+          ? sc.subtitles
+              .map(
+                (sub) => `
+              <li class="video-transcript-line">
+                <button type="button" class="video-transcript-seek" data-seek-sec="${Number(sub.startSec || 0)}" aria-label="Ir para ${formatSec(sub.startSec)}">
+                  ${formatSec(sub.startSec)}
+                </button>
+                <span class="video-transcript-text">${formatRichText(sub.text || '')}</span>
+              </li>`
+              )
+              .join('')
+          : `<li class="video-transcript-line"><span class="video-transcript-text">${escapeHtml(sc.title || '')}</span></li>`;
+        return `
+          <div class="video-transcript-scene">
+            <h4 class="video-transcript-scene-title">Cap. ${scIdx + 1} · ${escapeHtml(sc.title || sc.badge || '')}</h4>
+            <ul class="video-transcript-list">${lines}</ul>
+          </div>`;
+      })
+      .join('');
+
     this.playerDockEl.innerHTML = `
+      <div class="video-transcript-panel" id="video-transcript-panel" role="region" aria-label="Transcrição completa da aula" hidden>
+        <div class="video-transcript-head">
+          <h3>Transcrição da Aula</h3>
+          <button type="button" class="mini-btn" id="btn-close-video-transcript" aria-label="Fechar transcrição">${iconClose({ size: 12 })} Fechar</button>
+        </div>
+        <div class="video-transcript-body">${transcriptHtml}</div>
+      </div>
+
       <div class="video-dock-top-row">
         <div class="video-subtitle-box" id="video-subtitle-box"></div>
         <div class="video-now-chips" id="video-now-chips" aria-label="Estruturas em cena agora"></div>
       </div>
 
       <div class="video-mri-pause-bar" id="video-mri-pause-bar" hidden>
-        <span class="video-mri-pause-label" id="video-mri-pause-label">Fatia RM</span>
+        <label class="video-mri-pause-label" id="video-mri-pause-label" for="video-mri-pause-slider">Fatia RM</label>
         <input type="range" id="video-mri-pause-slider" min="-76" max="86" value="0" step="1" />
         <span class="video-mri-pause-val" id="video-mri-pause-val">0 mm</span>
         <button type="button" class="mini-btn" id="btn-video-mri-reset">${iconRotateCcw({ size: 12 })} Fatia do vídeo</button>
@@ -1969,12 +2002,13 @@ export class InteractiveVideoPlayer {
           <span class="video-time-readout" id="video-time-readout">00:00 / ${formatSec(dur)}</span>
         </div>
         <div class="video-controls-right">
-          <button type="button" class="video-ctrl-btn ${this.showEssentialLabels ? 'is-active' : ''}" id="btn-video-labels" title="Alternar rótulos 3D essenciais durante o vídeo">Rótulos</button>
+          <button type="button" class="video-ctrl-btn" id="btn-video-transcript" aria-expanded="false" aria-controls="video-transcript-panel" title="Abrir ou fechar transcrição da aula">${iconFileText({ size: 12 })} Transcrição</button>
+          <button type="button" class="video-ctrl-btn ${this.showEssentialLabels ? 'is-active' : ''}" id="btn-video-labels" aria-pressed="${this.showEssentialLabels}" title="Alternar rótulos 3D essenciais durante o vídeo">Rótulos</button>
           <div class="video-speed-group" role="group" aria-label="Velocidade">
             ${[0.75, 1, 1.25, 1.5]
               .map(
                 (sp) =>
-                  `<button type="button" class="video-speed-btn ${sp === this.playbackRate ? 'is-active' : ''}" data-speed="${sp}">${sp}x</button>`
+                  `<button type="button" class="video-speed-btn ${sp === this.playbackRate ? 'is-active' : ''}" aria-pressed="${sp === this.playbackRate}" data-speed="${sp}">${sp}x</button>`
               )
               .join('')}
           </div>
@@ -1993,6 +2027,33 @@ export class InteractiveVideoPlayer {
     this.playerDockEl.querySelector('#btn-video-fwd')?.addEventListener('click', () => {
       this.seek(this.currentTime + 5);
     });
+    const transcriptBtn = this.playerDockEl.querySelector('#btn-video-transcript');
+    const transcriptPanel = this.playerDockEl.querySelector('#video-transcript-panel');
+    const setTranscriptOpen = (open) => {
+      if (!transcriptPanel || !transcriptBtn) return;
+      transcriptPanel.hidden = !open;
+      transcriptBtn.setAttribute('aria-expanded', String(open));
+      transcriptBtn.classList.toggle('is-active', open);
+    };
+    transcriptBtn?.addEventListener('click', () => {
+      const next = Boolean(transcriptPanel?.hidden);
+      setTranscriptOpen(next);
+      if (next) {
+        transcriptPanel?.querySelector('.video-transcript-seek, #btn-close-video-transcript')?.focus();
+      }
+    });
+    this.playerDockEl.querySelector('#btn-close-video-transcript')?.addEventListener('click', () => {
+      setTranscriptOpen(false);
+      transcriptBtn?.focus();
+    });
+    this.playerDockEl.querySelectorAll('.video-transcript-seek').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = Number(btn.dataset.seekSec || 0);
+        this.seek(sec + 0.04);
+        announcePolite(`Vídeo posicionado em ${formatSec(sec)}.`);
+      });
+    });
+
     this.playerDockEl.querySelector('#btn-video-labels')?.addEventListener('click', (e) => {
       if (this.state === 'paused') {
         if (!this.showEssentialLabels) {
@@ -2001,16 +2062,24 @@ export class InteractiveVideoPlayer {
         } else {
           this.showAllLabelsOnPause = !this.showAllLabelsOnPause;
         }
-        e.currentTarget.classList.toggle('is-active', this.showEssentialLabels && this.showAllLabelsOnPause);
+        const active = this.showEssentialLabels && this.showAllLabelsOnPause;
+        e.currentTarget.classList.toggle('is-active', active);
+        e.currentTarget.setAttribute('aria-pressed', String(active));
       } else {
         this.showEssentialLabels = !this.showEssentialLabels;
         e.currentTarget.classList.toggle('is-active', this.showEssentialLabels);
+        e.currentTarget.setAttribute('aria-pressed', String(this.showEssentialLabels));
       }
       this._renderAtTime(this.currentTime, { applyCamera: false });
     });
 
     this.playerDockEl.querySelectorAll('.video-speed-btn').forEach((btn) => {
-      btn.addEventListener('click', () => this.setPlaybackRate(btn.dataset.speed));
+      btn.addEventListener('click', () => {
+        this.setPlaybackRate(btn.dataset.speed);
+        this.playerDockEl.querySelectorAll('.video-speed-btn').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
+      });
     });
 
     this.playerDockEl.querySelectorAll('.video-chapter-dot').forEach((dot) => {
@@ -2068,10 +2137,10 @@ export class InteractiveVideoPlayer {
     const labelsBtn = this.playerDockEl?.querySelector('#btn-video-labels');
     if (labelsBtn) {
       labelsBtn.hidden = false;
-      labelsBtn.classList.toggle(
-        'is-active',
-        this.state === 'paused' ? this.showEssentialLabels && this.showAllLabelsOnPause : this.showEssentialLabels
-      );
+      const active =
+        this.state === 'paused' ? this.showEssentialLabels && this.showAllLabelsOnPause : this.showEssentialLabels;
+      labelsBtn.classList.toggle('is-active', active);
+      labelsBtn.setAttribute('aria-pressed', String(active));
     }
   }
 

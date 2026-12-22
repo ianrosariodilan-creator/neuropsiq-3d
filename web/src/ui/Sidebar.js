@@ -13,6 +13,7 @@ import {
   iconClose,
   iconHelpCircle,
   iconImage,
+  iconKeyboard,
   iconLink,
   iconQrCode,
   iconSearch,
@@ -21,6 +22,11 @@ import {
 } from './icons.js';
 import { queryGlobalSearchIndex } from '../utils/globalSearchIndex.js';
 import { soundEngine } from '../utils/soundEngine.js';
+import {
+  announcePolite,
+  getScrollBehavior,
+  wireRovingFocusGroup,
+} from '../utils/a11y.js';
 
 function normalizeText(str) {
   return String(str || '')
@@ -45,6 +51,8 @@ export class Sidebar {
     this.selectedPathwayIndex = null;
     this.spoilerMask = false;
     this.globalSearchIndex = null;
+    this._searchMatches = [];
+    this._searchHighlightIdx = -1;
 
     this._mriModalityActive = false;
     this._buildSearchIndex(this.centroids);
@@ -130,6 +138,15 @@ export class Sidebar {
             </button>
             <button
               type="button"
+              id="btn-sidebar-shortcuts"
+              class="sound-header-btn"
+              aria-label="Atalhos de teclado e acessibilidade (?)"
+              title="Atalhos de teclado (?)"
+            >
+              ${iconKeyboard({ size: 13 })}
+            </button>
+            <button
+              type="button"
               id="btn-sidebar-tutorial"
               class="tutorial-header-btn"
               title="Abrir tutorial rápido do NeuroPsiq 3D"
@@ -158,14 +175,18 @@ export class Sidebar {
         </div>
         <h1>NeuroPsiq 3D</h1>
 
-        <div class="quick-search-wrap">
+        <search class="quick-search-wrap" aria-label="Busca rápida no Atlas">
           <div class="quick-search-bar">
             <input
               type="search"
               id="quick-search-input"
               class="quick-search-input"
               placeholder="Buscar estrutura, fármaco, via… (Ctrl+Q)"
-              aria-label="Buscar no Atlas"
+              aria-label="Buscar estrutura, fármaco ou via no Atlas"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="quick-search-results"
               autocomplete="off"
             />
             <button
@@ -178,8 +199,8 @@ export class Sidebar {
               ${iconSearch({ size: 15 })}
             </button>
           </div>
-          <div id="quick-search-results" class="quick-search-results" hidden></div>
-        </div>
+          <div id="quick-search-results" class="quick-search-results" role="listbox" aria-label="Resultados da busca rápida" hidden></div>
+        </search>
 
         <button type="button" id="btn-sidebar-exams" class="sidebar-exams-btn">
           <span class="sidebar-exams-icon">${iconChecklist({ size: 15 })}</span>
@@ -238,12 +259,12 @@ export class Sidebar {
               <p>Atlas anatômico normal (MNI152) para localizar circuitos e, na prática médica, descartar causas orgânicas. O diagnóstico psiquiátrico é sempre clínico.</p>
               <button type="button" class="mri-disclaimer-dismiss-btn" data-mri-dismiss-session>Não mostrar novamente</button>
             </div>
-            <div class="control-label">Ponderação / Modalidade</div>
-            <div class="segmented-group" id="mri-mod-segmented">
-              <button type="button" class="seg-btn active" data-mri-mod="off">Desligada</button>
-              <button type="button" class="seg-btn" data-mri-mod="t1" id="btn-mri-mod-t1">T1</button>
-              <button type="button" class="seg-btn" data-mri-mod="t2">T2</button>
-              <button type="button" class="seg-btn" data-mri-mod="postmortem" id="btn-mri-mod-postmortem">Post-Mortem</button>
+            <div class="control-label" id="lbl-mri-mod">Ponderação / Modalidade</div>
+            <div class="segmented-group" id="mri-mod-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-mri-mod">
+              <button type="button" class="seg-btn active" data-mri-mod="off" aria-pressed="true">Desligada</button>
+              <button type="button" class="seg-btn" data-mri-mod="t1" id="btn-mri-mod-t1" aria-pressed="false">T1</button>
+              <button type="button" class="seg-btn" data-mri-mod="t2" aria-pressed="false">T2</button>
+              <button type="button" class="seg-btn" data-mri-mod="postmortem" id="btn-mri-mod-postmortem" aria-pressed="false">Post-Mortem</button>
             </div>
             <div class="bases-ai-postmortem-note mri-sidebar-ai-note" id="mri-postmortem-ai-note" role="note" hidden>
               <span class="ai-note-icon" aria-hidden="true">${iconImage({ size: 14 })}</span>
@@ -254,32 +275,32 @@ export class Sidebar {
             </div>
 
             <div id="mri-controls-body" class="mri-subcontrols" hidden>
-              <div class="control-label">Plano da RM</div>
-              <div class="segmented-group" id="mri-plane-segmented">
-                <button type="button" class="seg-btn active" data-mri-plane="axial">Axial (Z)</button>
-                <button type="button" class="seg-btn" data-mri-plane="coronal">Coronal (Y)</button>
-                <button type="button" class="seg-btn" data-mri-plane="sagittal">Sagital (X)</button>
+              <div class="control-label" id="lbl-mri-plane">Plano da RM</div>
+              <div class="segmented-group" id="mri-plane-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-mri-plane">
+                <button type="button" class="seg-btn active" data-mri-plane="axial" aria-pressed="true">Axial (Z)</button>
+                <button type="button" class="seg-btn" data-mri-plane="coronal" aria-pressed="false">Coronal (Y)</button>
+                <button type="button" class="seg-btn" data-mri-plane="sagittal" aria-pressed="false">Sagital (X)</button>
               </div>
 
-              <div class="control-label">Modo de Exibição</div>
-              <div class="segmented-group" id="mri-mode-segmented">
-                <button type="button" class="seg-btn active" data-mri-mode="split">Lado a Lado (50/50)</button>
-                <button type="button" class="seg-btn" data-mri-mode="overlay">Sobreposição 3D</button>
+              <div class="control-label" id="lbl-mri-mode">Modo de Exibição</div>
+              <div class="segmented-group" id="mri-mode-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-mri-mode">
+                <button type="button" class="seg-btn active" data-mri-mode="split" aria-pressed="true">Lado a Lado (50/50)</button>
+                <button type="button" class="seg-btn" data-mri-mode="overlay" aria-pressed="false">Sobreposição 3D</button>
               </div>
 
               <div class="slider-row">
                 <div class="slider-header">
-                  <span id="mri-slice-label">Fatia Axial (Z)</span>
+                  <label id="mri-slice-label" for="slider-mri-slice">Fatia Axial (Z)</label>
                   <span id="mri-slice-val">0 mm</span>
                 </div>
-                <input type="range" id="slider-mri-slice" min="-76" max="86" value="0" step="1" />
+                <input type="range" id="slider-mri-slice" min="-76" max="86" value="0" step="1" aria-valuetext="0 milímetros" />
               </div>
 
               <div id="mri-split-controls" class="mri-mode-box">
-                <div class="control-label">Corte 3D Sincronizado</div>
-                <div class="segmented-group" id="mri-cut-segmented">
-                  <button type="button" class="seg-btn active" data-mri-cut="true">Cortar Estruturas</button>
-                  <button type="button" class="seg-btn" data-mri-cut="false">Apenas Guia + Córtex</button>
+                <div class="control-label" id="lbl-mri-cut">Corte 3D Sincronizado</div>
+                <div class="segmented-group" id="mri-cut-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-mri-cut">
+                  <button type="button" class="seg-btn active" data-mri-cut="true" aria-pressed="true">Cortar Estruturas</button>
+                  <button type="button" class="seg-btn" data-mri-cut="false" aria-pressed="false">Apenas Guia + Córtex</button>
                 </div>
               </div>
               <label class="toggle-item mri-flip-check">
@@ -290,27 +311,27 @@ export class Sidebar {
               <div id="mri-overlay-controls" class="mri-mode-box" hidden>
                 <div class="slider-row">
                   <div class="slider-header">
-                    <span>Opacidade da Fatia 3D</span>
+                    <label for="slider-mri-opacity">Opacidade da Fatia 3D</label>
                     <span id="mri-opacity-val">85%</span>
                   </div>
-                  <input type="range" id="slider-mri-opacity" min="10" max="100" value="85" />
+                  <input type="range" id="slider-mri-opacity" min="10" max="100" value="85" aria-valuetext="85%" />
                 </div>
               </div>
 
               <div class="mri-bc-grid">
                 <div class="slider-row">
                   <div class="slider-header">
-                    <span>Brilho</span>
+                    <label for="slider-mri-bright">Brilho</label>
                     <span id="mri-bright-val">100%</span>
                   </div>
-                  <input type="range" id="slider-mri-bright" min="50" max="160" value="100" />
+                  <input type="range" id="slider-mri-bright" min="50" max="160" value="100" aria-valuetext="100%" />
                 </div>
                 <div class="slider-row">
                   <div class="slider-header">
-                    <span>Contraste</span>
+                    <label for="slider-mri-contrast">Contraste</label>
                     <span id="mri-contrast-val">100%</span>
                   </div>
-                  <input type="range" id="slider-mri-contrast" min="50" max="180" value="100" />
+                  <input type="range" id="slider-mri-contrast" min="50" max="180" value="100" aria-valuetext="100%" />
                 </div>
               </div>
             </div>
@@ -321,18 +342,18 @@ export class Sidebar {
           <summary class="accordion-summary" id="acc-scene-summary">Controles da Cena 3D</summary>
           <div class="accordion-body">
             <div id="scene-3d-main-controls">
-              <div class="control-label">Hemisfério</div>
-              <div class="segmented-group" id="hemi-segmented">
-                <button type="button" class="seg-btn" data-hemi="left">Esq</button>
-                <button type="button" class="seg-btn" data-hemi="right">Dir</button>
-                <button type="button" class="seg-btn active" data-hemi="both">Ambos</button>
+              <div class="control-label" id="lbl-hemi">Hemisfério</div>
+              <div class="segmented-group" id="hemi-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-hemi">
+                <button type="button" class="seg-btn" data-hemi="left" aria-pressed="false">Esq</button>
+                <button type="button" class="seg-btn" data-hemi="right" aria-pressed="false">Dir</button>
+                <button type="button" class="seg-btn active" data-hemi="both" aria-pressed="true">Ambos</button>
               </div>
 
-              <div class="control-label">Rótulos 3D</div>
-              <div class="segmented-group" id="labels-segmented">
-                <button type="button" class="seg-btn" data-label-mode="hidden">Ocultos</button>
-                <button type="button" class="seg-btn active" data-label-mode="hover">Hover / Seleção</button>
-                <button type="button" class="seg-btn" data-label-mode="all">Todos (Anticolisão)</button>
+              <div class="control-label" id="lbl-labels-mode">Rótulos 3D</div>
+              <div class="segmented-group" id="labels-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-labels-mode">
+                <button type="button" class="seg-btn" data-label-mode="hidden" aria-pressed="false">Ocultos</button>
+                <button type="button" class="seg-btn active" data-label-mode="hover" aria-pressed="true">Hover / Seleção</button>
+                <button type="button" class="seg-btn" data-label-mode="all" aria-pressed="false">Todos (Anticolisão)</button>
               </div>
 
               <div class="toggle-grid">
@@ -352,20 +373,20 @@ export class Sidebar {
 
               <div class="slider-row">
                 <div class="slider-header">
-                  <span>Opacidade do Córtex</span>
+                  <label for="slider-cortex-opacity">Opacidade do Córtex</label>
                   <span id="cortex-opacity-val">55%</span>
                 </div>
-                <input type="range" id="slider-cortex-opacity" min="0" max="100" value="55" />
+                <input type="range" id="slider-cortex-opacity" min="0" max="100" value="55" aria-valuetext="55%" />
               </div>
 
-              <div class="control-label scene-section-label">Câmera Rápida</div>
-              <div class="camera-grid">
-                <button type="button" class="cam-btn active" data-cam="anterolateral">3/4 Anterolat.</button>
-                <button type="button" class="cam-btn" data-cam="frontal">Frontal</button>
-                <button type="button" class="cam-btn" data-cam="left">Lateral Esq.</button>
-                <button type="button" class="cam-btn" data-cam="right">Lateral Dir.</button>
-                <button type="button" class="cam-btn" data-cam="superior">Superior</button>
-                <button type="button" class="cam-btn" data-cam="deep">Zoom Profundo</button>
+              <div class="control-label scene-section-label" id="lbl-cam-presets">Câmera Rápida</div>
+              <div class="camera-grid" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-cam-presets">
+                <button type="button" class="cam-btn active" data-cam="anterolateral" aria-pressed="true">3/4 Anterolat.</button>
+                <button type="button" class="cam-btn" data-cam="frontal" aria-pressed="false">Frontal</button>
+                <button type="button" class="cam-btn" data-cam="left" aria-pressed="false">Lateral Esq.</button>
+                <button type="button" class="cam-btn" data-cam="right" aria-pressed="false">Lateral Dir.</button>
+                <button type="button" class="cam-btn" data-cam="superior" aria-pressed="false">Superior</button>
+                <button type="button" class="cam-btn" data-cam="deep" aria-pressed="false">Zoom Profundo</button>
               </div>
 
               <details class="scene-subdetails" id="subacc-clips">
@@ -417,55 +438,114 @@ export class Sidebar {
       <div class="clip-control" data-axis="${axis}">
         <div class="clip-row">
           <label class="clip-check">
-            <input type="checkbox" class="clip-enable" data-axis="${axis}" />
+            <input type="checkbox" class="clip-enable" data-axis="${axis}" aria-label="Ativar corte ${label}" />
             <span>${label}</span>
           </label>
           <label class="clip-flip">
-            <input type="checkbox" class="clip-flip-input" data-axis="${axis}" />
+            <input type="checkbox" class="clip-flip-input" data-axis="${axis}" aria-label="Inverter lado do corte ${label}" />
             <span>Inverter</span>
           </label>
           <span class="clip-val" id="clip-val-${axis}">${initial} mm</span>
         </div>
-        <input type="range" class="clip-slider" data-axis="${axis}" min="${min}" max="${max}" value="${initial}" />
+        <input type="range" class="clip-slider" data-axis="${axis}" min="${min}" max="${max}" value="${initial}" aria-label="Posição do corte ${label} em milímetros" aria-valuetext="${initial} milímetros" />
       </div>
     `;
   }
 
+  _syncSearchHighlight() {
+    const searchInput = this.rootEl.querySelector('#quick-search-input');
+    const resultsEl = this.rootEl.querySelector('#quick-search-results');
+    if (!resultsEl || !searchInput) return;
+    const opts = Array.from(resultsEl.querySelectorAll('.search-result-btn[role="option"]'));
+    if (opts.length === 0 || this._searchHighlightIdx < 0) {
+      searchInput.removeAttribute('aria-activedescendant');
+      opts.forEach((btn) => {
+        btn.classList.remove('is-highlighted');
+        btn.setAttribute('aria-selected', 'false');
+      });
+      return;
+    }
+    opts.forEach((btn, idx) => {
+      const active = idx === this._searchHighlightIdx;
+      btn.classList.toggle('is-highlighted', active);
+      btn.setAttribute('aria-selected', String(active));
+      if (active) {
+        searchInput.setAttribute('aria-activedescendant', btn.id);
+        btn.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  _commitSearchMatch(idx) {
+    const searchInput = this.rootEl.querySelector('#quick-search-input');
+    const resultsEl = this.rootEl.querySelector('#quick-search-results');
+    const entry = this._searchMatches[idx];
+    if (!entry) return;
+    resultsEl.hidden = true;
+    searchInput.setAttribute('aria-expanded', 'false');
+    searchInput.removeAttribute('aria-activedescendant');
+    searchInput.value = '';
+    this._searchMatches = [];
+    this._searchHighlightIdx = -1;
+    if (entry.kind === 'global') {
+      this.callbacks.onSelectGlobalSearchItem?.(entry.item);
+    } else {
+      this.callbacks.onSearchStructure?.(entry.sid);
+    }
+  }
+
   _renderSearchResults(query) {
+    const searchInput = this.rootEl.querySelector('#quick-search-input');
     const resultsEl = this.rootEl.querySelector('#quick-search-results');
     const rawQuery = String(query || '').trim();
     const q = normalizeText(rawQuery);
     if (!q) {
       resultsEl.hidden = true;
       resultsEl.innerHTML = '';
+      this._searchMatches = [];
+      this._searchHighlightIdx = -1;
+      searchInput?.setAttribute('aria-expanded', 'false');
+      searchInput?.removeAttribute('aria-activedescendant');
       return;
     }
 
     if (this.globalSearchIndex) {
       const globalMatches = queryGlobalSearchIndex(this.globalSearchIndex, rawQuery, { limit: 12 });
+      this._searchMatches = globalMatches.map((item) => ({ kind: 'global', item }));
+      this._searchHighlightIdx = globalMatches.length > 0 ? 0 : -1;
+      searchInput?.setAttribute('aria-expanded', 'true');
       if (globalMatches.length === 0) {
-        resultsEl.innerHTML = '<div class="search-empty">Nenhum resultado encontrado</div>';
+        resultsEl.innerHTML = '<div class="search-empty" role="status">Nenhum resultado encontrado</div>';
         resultsEl.hidden = false;
+        searchInput?.removeAttribute('aria-activedescendant');
+        announcePolite('Nenhum resultado encontrado.', { debounceMs: 320 });
         return;
       }
       resultsEl.innerHTML = globalMatches
         .map(
           (item, idx) => `
-          <button type="button" class="search-result-btn" data-gidx="${idx}">
+          <button
+            type="button"
+            id="qs-opt-${idx}"
+            role="option"
+            aria-selected="${idx === 0}"
+            class="search-result-btn ${idx === 0 ? 'is-highlighted' : ''}"
+            data-gidx="${idx}"
+          >
             <span class="search-name">${item.title}</span>
             <span class="search-meta">${item.categoryLabel}</span>
           </button>`
         )
         .join('');
       resultsEl.hidden = false;
+      this._syncSearchHighlight();
+      announcePolite(
+        `${globalMatches.length} resultado${globalMatches.length > 1 ? 's' : ''} encontrado${globalMatches.length > 1 ? 's' : ''}. Use as setas para navegar e Enter para abrir.`,
+        { debounceMs: 320 }
+      );
       resultsEl.querySelectorAll('.search-result-btn[data-gidx]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const item = globalMatches[Number(btn.dataset.gidx)];
-          resultsEl.hidden = true;
-          this.rootEl.querySelector('#quick-search-input').value = '';
-          if (item) {
-            this.callbacks.onSelectGlobalSearchItem?.(item);
-          }
+          this._commitSearchMatch(Number(btn.dataset.gidx));
         });
       });
       return;
@@ -475,29 +555,44 @@ export class Sidebar {
       .filter((s) => s.searchKey.includes(q))
       .slice(0, 10);
 
+    this._searchMatches = matches.map((m) => ({ kind: 'struct', sid: m.id }));
+    this._searchHighlightIdx = matches.length > 0 ? 0 : -1;
+    searchInput?.setAttribute('aria-expanded', 'true');
+
     if (matches.length === 0) {
-      resultsEl.innerHTML = '<div class="search-empty">Nenhuma estrutura encontrada</div>';
+      resultsEl.innerHTML = '<div class="search-empty" role="status">Nenhuma estrutura encontrada</div>';
       resultsEl.hidden = false;
+      searchInput?.removeAttribute('aria-activedescendant');
+      announcePolite('Nenhuma estrutura encontrada.', { debounceMs: 320 });
       return;
     }
 
     resultsEl.innerHTML = matches
       .map(
-        (m) => `
-        <button type="button" class="search-result-btn" data-sid="${m.id}">
+        (m, idx) => `
+        <button
+          type="button"
+          id="qs-opt-${idx}"
+          role="option"
+          aria-selected="${idx === 0}"
+          class="search-result-btn ${idx === 0 ? 'is-highlighted' : ''}"
+          data-sidx="${idx}"
+        >
           <span class="search-name">${m.name}</span>
           <span class="search-meta">${m.id} · ${m.atlas}</span>
         </button>`
       )
       .join('');
     resultsEl.hidden = false;
+    this._syncSearchHighlight();
+    announcePolite(
+      `${matches.length} estrutura${matches.length > 1 ? 's' : ''} encontrada${matches.length > 1 ? 's' : ''}.`,
+      { debounceMs: 320 }
+    );
 
-    resultsEl.querySelectorAll('.search-result-btn').forEach((btn) => {
+    resultsEl.querySelectorAll('.search-result-btn[data-sidx]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const sid = btn.dataset.sid;
-        resultsEl.hidden = true;
-        this.rootEl.querySelector('#quick-search-input').value = '';
-        this.callbacks.onSearchStructure?.(sid);
+        this._commitSearchMatch(Number(btn.dataset.sidx));
       });
     });
   }
@@ -512,12 +607,53 @@ export class Sidebar {
     searchInput.addEventListener('focus', (e) => {
       if (e.target.value.trim()) this._renderSearchResults(e.target.value);
     });
+    searchInput.addEventListener('keydown', (e) => {
+      const hasOpenList = !resultsEl.hidden && this._searchMatches.length > 0;
+      if (e.key === 'ArrowDown' && hasOpenList) {
+        e.preventDefault();
+        this._searchHighlightIdx = (this._searchHighlightIdx + 1) % this._searchMatches.length;
+        this._syncSearchHighlight();
+      } else if (e.key === 'ArrowUp' && hasOpenList) {
+        e.preventDefault();
+        this._searchHighlightIdx =
+          (this._searchHighlightIdx - 1 + this._searchMatches.length) % this._searchMatches.length;
+        this._syncSearchHighlight();
+      } else if (e.key === 'Enter') {
+        if (hasOpenList && this._searchHighlightIdx >= 0) {
+          e.preventDefault();
+          this._commitSearchMatch(this._searchHighlightIdx);
+        } else if (searchInput.value.trim() && !this.spoilerMask) {
+          e.preventDefault();
+          const draft = searchInput.value.trim();
+          resultsEl.hidden = true;
+          searchInput.setAttribute('aria-expanded', 'false');
+          searchInput.value = '';
+          this.callbacks.onOpenGlobalSearch?.(draft);
+        }
+      } else if (e.key === 'Escape' && !resultsEl.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        resultsEl.hidden = true;
+        searchInput.setAttribute('aria-expanded', 'false');
+        searchInput.removeAttribute('aria-activedescendant');
+      }
+    });
     this._onDocClick = (e) => {
       if (!this.rootEl.querySelector('.quick-search-wrap')?.contains(e.target)) {
         resultsEl.hidden = true;
+        searchInput.setAttribute('aria-expanded', 'false');
+        searchInput.removeAttribute('aria-activedescendant');
       }
     };
     document.addEventListener('click', this._onDocClick);
+
+    wireRovingFocusGroup(this.rootEl.querySelector('#mri-mod-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('#mri-plane-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('#mri-mode-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('#mri-cut-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('#hemi-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('#labels-segmented'), '.seg-btn');
+    wireRovingFocusGroup(this.rootEl.querySelector('.camera-grid'), '.cam-btn');
 
     // Clear onboarding pulse glow on first interaction with #acc-modules or #acc-mri
     const accModules = this.rootEl.querySelector('#acc-modules');
@@ -535,6 +671,11 @@ export class Sidebar {
 
     this.rootEl.querySelector('#btn-sidebar-sound')?.addEventListener('click', () => {
       this.callbacks.onToggleSound?.();
+    });
+
+    this.rootEl.querySelector('#btn-sidebar-shortcuts')?.addEventListener('click', () => {
+      soundEngine.playUiClick();
+      this.callbacks.onOpenShortcuts?.();
     });
 
     this.rootEl.addEventListener('click', (e) => {
@@ -578,7 +719,7 @@ export class Sidebar {
     this.rootEl.querySelectorAll('.problem-group').forEach((group) => {
       group.addEventListener('toggle', () => {
         if (group.open) {
-          group.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          group.scrollIntoView({ block: 'nearest', behavior: getScrollBehavior() });
         }
       });
     });
@@ -645,21 +786,26 @@ export class Sidebar {
       this.callbacks.onMriFlipChange?.(e.target.checked);
     });
     this.rootEl.querySelector('#slider-mri-slice').addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      e.target.setAttribute('aria-valuetext', `${val > 0 ? '+' : ''}${val} milímetros`);
       soundEngine.playSliderTick(`mri:${e.target.value}`);
-      this.callbacks.onMriSliceChange?.(Number(e.target.value));
+      this.callbacks.onMriSliceChange?.(val);
     });
     this.rootEl.querySelector('#slider-mri-opacity').addEventListener('input', (e) => {
       const pct = Number(e.target.value);
+      e.target.setAttribute('aria-valuetext', `${pct}%`);
       this.rootEl.querySelector('#mri-opacity-val').textContent = `${pct}%`;
       this.callbacks.onMriOpacityChange?.(pct / 100);
     });
     this.rootEl.querySelector('#slider-mri-bright').addEventListener('input', (e) => {
       const pct = Number(e.target.value);
+      e.target.setAttribute('aria-valuetext', `${pct}%`);
       this.rootEl.querySelector('#mri-bright-val').textContent = `${pct}%`;
       this.callbacks.onMriBrightnessChange?.(pct / 100);
     });
     this.rootEl.querySelector('#slider-mri-contrast').addEventListener('input', (e) => {
       const pct = Number(e.target.value);
+      e.target.setAttribute('aria-valuetext', `${pct}%`);
       this.rootEl.querySelector('#mri-contrast-val').textContent = `${pct}%`;
       this.callbacks.onMriContrastChange?.(pct / 100);
     });
@@ -680,6 +826,7 @@ export class Sidebar {
     const opacityVal = this.rootEl.querySelector('#cortex-opacity-val');
     opacitySlider.addEventListener('input', (e) => {
       const pct = Number(e.target.value);
+      e.target.setAttribute('aria-valuetext', `${pct}%`);
       opacityVal.textContent = `${pct}%`;
       this.callbacks.onCortexOpacity?.(pct / 100);
     });
@@ -693,6 +840,7 @@ export class Sidebar {
       const emitClip = () => {
         const val = Number(sliderEl.value);
         valEl.textContent = `${val} mm`;
+        sliderEl.setAttribute('aria-valuetext', `${val} milímetros`);
         this.callbacks.onClippingChange?.(axis, {
           enabled: enableEl.checked,
           flip: flipEl.checked,
@@ -741,11 +889,13 @@ export class Sidebar {
       try {
         await navigator.clipboard.writeText(window.location.href);
         copyBtn.innerHTML = `${iconCheck({ size: 14 })} Link copiado!`;
+        announcePolite('Link desta visão copiado para a área de transferência.');
         setTimeout(() => {
           copyBtn.innerHTML = `${iconLink({ size: 14 })} Copiar Link desta Visão`;
         }, 1800);
       } catch {
         copyBtn.textContent = window.location.hash || '#link';
+        announcePolite('Não foi possível copiar automaticamente. O link está exibido no botão.');
       }
     });
 
@@ -950,7 +1100,10 @@ export class Sidebar {
     const videosEl = this.rootEl.querySelector('#videos-catalog-list');
     if (!videosEl) return;
     videosEl.querySelectorAll('.video-cat-btn').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.videoId === videoId);
+      const isAct = btn.dataset.videoId === videoId;
+      btn.classList.toggle('is-active', isAct);
+      if (isAct) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
     });
     const total = videosEl.querySelectorAll('.video-cat-btn').length;
     const watchedCount = Array.from(videosEl.querySelectorAll('.video-cat-btn')).filter((btn) =>
@@ -980,8 +1133,13 @@ export class Sidebar {
     this.selectedPathwayIndex = null;
 
     freeBtn.classList.toggle('active', !subId);
+    if (!subId) freeBtn.setAttribute('aria-current', 'true');
+    else freeBtn.removeAttribute('aria-current');
     this.rootEl.querySelectorAll('.sub-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.submoduleId === subId);
+      const isAct = btn.dataset.submoduleId === subId;
+      btn.classList.toggle('active', isAct);
+      if (isAct) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
     });
 
     if (groupId) {
@@ -993,19 +1151,25 @@ export class Sidebar {
 
   setHemisphereUI(hemi) {
     this.rootEl.querySelectorAll('#hemi-segmented .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.hemi === hemi);
+      const active = btn.dataset.hemi === hemi;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
   setLabelModeUI(mode) {
     this.rootEl.querySelectorAll('#labels-segmented .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.labelMode === mode);
+      const active = btn.dataset.labelMode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
   setCameraPresetUI(cam) {
     this.rootEl.querySelectorAll('.cam-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.cam === cam);
+      const active = btn.dataset.cam === cam;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
@@ -1062,7 +1226,9 @@ export class Sidebar {
       disclaimerBox.hidden = isNormalMriDisclaimerDismissed() || this._mriModalityActive;
     }
     this.rootEl.querySelectorAll('#mri-mod-segmented .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.mriMod === modality);
+      const active = btn.dataset.mriMod === modality;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
     const aiNoteEl = this.rootEl.querySelector('#mri-postmortem-ai-note');
     if (aiNoteEl) {
@@ -1087,13 +1253,19 @@ export class Sidebar {
     this.rootEl.querySelectorAll('#mri-plane-segmented .seg-btn').forEach((btn) => {
       btn.disabled = false;
       btn.title = '';
-      btn.classList.toggle('active', btn.dataset.mriPlane === plane);
+      const active = btn.dataset.mriPlane === plane;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
     this.rootEl.querySelectorAll('#mri-mode-segmented .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.mriMode === mode);
+      const active = btn.dataset.mriMode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
     this.rootEl.querySelectorAll('#mri-cut-segmented .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', (btn.dataset.mriCut === 'true') === Boolean(cutStructures));
+      const active = (btn.dataset.mriCut === 'true') === Boolean(cutStructures);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
 
     const splitBox = this.rootEl.querySelector('#mri-split-controls');
@@ -1113,6 +1285,7 @@ export class Sidebar {
     if (typeof sliceMm === 'number') {
       slider.value = String(sliceMm);
       const sign = sliceMm > 0 ? '+' : '';
+      slider.setAttribute('aria-valuetext', `${sign}${sliceMm} milímetros`);
       this.rootEl.querySelector('#mri-slice-val').textContent = `${sign}${sliceMm} mm`;
     }
   }
@@ -1178,7 +1351,9 @@ export class Sidebar {
           : override?.effectLabel
           ? `${baseTypeLabel} — ${override.effectLabel}`
           : baseTypeLabel;
-        const labelText = this.spoilerMask ? '••••••••' : pw.name;
+        const labelText = this.spoilerMask
+          ? `<span aria-hidden="true">••••••</span><span class="visually-hidden">Via neural ${idx + 1} oculta no modo sem spoiler</span>`
+          : pw.name;
         const basalMeta = ACTIVITY_META[basalActKey] || ACTIVITY_META.normal;
         const effectiveMeta = ACTIVITY_META[effectiveActKey] || ACTIVITY_META.normal;
         const badgeHtml = override

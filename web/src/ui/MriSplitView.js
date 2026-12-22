@@ -1,5 +1,5 @@
 import { STRUCTURE_COLORS } from '../viewer/materials.js';
-import { iconAlert, iconClose, iconImage } from './icons.js';
+import { iconAlert, iconClose, iconImage, iconVolumeOn } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -102,7 +102,7 @@ export class MriSplitView {
       </div>
 
       <div class="mri-canvas-stage" id="mri-canvas-stage">
-        <canvas id="mri-2d-canvas"></canvas>
+        <canvas id="mri-2d-canvas" tabindex="0" role="img" aria-label="Fatia de ressonância magnética 2D. Use as setas para navegar entre fatias."></canvas>
         <div class="mri-label-overlay-root" id="mri-label-overlay">
           <svg class="label-leaders-svg mri-leaders-svg" id="mri-leaders-svg"></svg>
           <div class="label-badges-layer mri-badges-layer" id="mri-badges-layer"></div>
@@ -207,7 +207,7 @@ export class MriSplitView {
 
     const audioBtnHtml = `
       <button type="button" class="mri-disclaimer-audio-btn ${playing ? 'is-playing' : ''}" data-mri-video-audio-toggle aria-pressed="${playing ? 'true' : 'false'}">
-        <span aria-hidden="true">🔊</span>
+        <span aria-hidden="true">${iconVolumeOn({ size: 13 })}</span>
         <span class="mri-disclaimer-audio-label">${playing ? 'Pausar aviso' : 'Ouvir aviso'}</span>
       </button>
     `;
@@ -414,6 +414,23 @@ export class MriSplitView {
       this.hoverEl.hidden = true;
     });
 
+    this.canvas.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.onWheelSlice?.(1);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.onWheelSlice?.(-1);
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        this.onWheelSlice?.(5);
+      } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        this.onWheelSlice?.(-5);
+      }
+    });
+
     this.canvas.addEventListener('click', (e) => {
       if (this._suppressNextClick) {
         this._suppressNextClick = false;
@@ -592,6 +609,15 @@ export class MriSplitView {
       this.sliceSliderEl.min = String(planeMeta.min_mm);
       this.sliceSliderEl.max = String(planeMeta.max_mm);
       this.sliceSliderEl.value = String(sliceMm);
+      this.sliceSliderEl.setAttribute('aria-valuetext', `${planeLabel}, ${sign}${sliceMm} milímetros`);
+    }
+    if (this.canvas) {
+      const modText =
+        modality === 'postmortem' ? 'Post-Mortem' : modality === 't2' ? 'RM T2' : 'RM T1';
+      this.canvas.setAttribute(
+        'aria-label',
+        `${modText}, plano ${planeLabel}, coordenada ${axisChar} igual a ${sign}${sliceMm} milímetros. Use as setas ou PageUp/PageDown para mudar de fatia.`
+      );
     }
 
     const topEl = this.rootEl.querySelector('#mri-orient-top');
@@ -883,6 +909,7 @@ export class MriSplitView {
           side === 'left' ? 'align-right' : 'align-left'
         }${rec.isFocused ? ' is-focused' : ''}${rec.isSelected ? ' is-selected' : ''}`;
         badgeEl.dataset.mriSid = rec.sid;
+        badgeEl.setAttribute('aria-pressed', String(Boolean(rec.isSelected)));
         badgeEl.textContent = rec.displayName;
         badgeEl.style.top = `${rec.ly.toFixed(1)}px`;
         badgeEl.style.left = side === 'left' ? '160px' : `${Math.max(12, stageW - 160).toFixed(1)}px`;

@@ -49,6 +49,17 @@ import {
   setUiSoundEnabledPreference,
 } from './utils/studyProgress.js';
 import { soundEngine } from './utils/soundEngine.js';
+import {
+  announcePolite,
+  closeNativeModalDialog,
+  createOverlayFocusController,
+  initLiveAnnouncer,
+  installDialogLightDismissFallback,
+  openNativeModalDialog,
+  shouldIgnoreGlobalShortcut,
+  updateDocumentTitle,
+  wireRovingFocusGroup,
+} from './utils/a11y.js';
 import { mriDataLoader } from './viewer/MriDataLoader.js';
 import { MriSplitView } from './ui/MriSplitView.js';
 import {
@@ -100,7 +111,9 @@ function mountAtlasApp({ user, onLogout }) {
   const creditsModalEl = document.getElementById('credits-modal');
   const termsModalEl = document.getElementById('terms-modal');
   const qrClassroomModalEl = document.getElementById('qr-classroom-modal');
+  const shortcutsModalEl = document.getElementById('shortcuts-modal');
   const globalSearchModalEl = document.getElementById('global-search-modal');
+  const sceneA11yPanelEl = document.getElementById('scene-a11y-panel');
   const examOverlayEl = document.getElementById('exam-overlay');
   const basesPracticeOverlayEl = document.getElementById('bases-practice-overlay');
   const dailyReviewOverlayEl = document.getElementById('daily-review-overlay');
@@ -252,6 +265,153 @@ function mountAtlasApp({ user, onLogout }) {
   let masteryHeatmapEnabled = false;
   let sheetSnap = 'peek';
   let currentDeviceProfile = initDeviceProfile(appShellEl);
+  initLiveAnnouncer();
+
+  const overlayFocus = createOverlayFocusController({
+    getBackgroundElements: () => [appShellEl],
+  });
+
+  function isAnyNativeDialogOpen() {
+    return Boolean(document.querySelector('dialog:modal'));
+  }
+
+  function syncAppDocumentTitle(extra = '') {
+    if (examOverlayEl && !examOverlayEl.hidden) {
+      updateDocumentTitle('Avaliações DSM-5-TR');
+      return;
+    }
+    if (basesPracticeOverlayEl && !basesPracticeOverlayEl.hidden) {
+      updateDocumentTitle('Prática Seccional & Flashcards');
+      return;
+    }
+    if (dailyReviewOverlayEl && !dailyReviewOverlayEl.hidden) {
+      updateDocumentTitle('Revisão Diária (5 min)');
+      return;
+    }
+    if (extra) {
+      updateDocumentTitle(extra);
+      return;
+    }
+    const modeLabel =
+      appState.mode === 'videos'
+        ? 'Vídeos 3D'
+        : appState.mode === 'dsm'
+        ? 'Capítulos DSM-5-TR'
+        : 'Bases Neuroanatômicas';
+    const parts = [];
+    if (appState.struct && !studyState.active) {
+      parts.push(getAnatomicalDisplayName(appState.struct));
+    }
+    if (activeSubmodule?.label) {
+      parts.push(activeSubmodule.label);
+    }
+    parts.push(modeLabel);
+    updateDocumentTitle(parts.join(' · '));
+  }
+
+  function renderSceneA11yPanel(items = []) {
+    if (!sceneA11yPanelEl) return;
+    if (!items || items.length === 0) {
+      sceneA11yPanelEl.innerHTML =
+        '<div class="scene-a11y-head"><strong>Cena 3D</strong><span>Nenhuma estrutura visível nesta camada.</span></div>';
+      return;
+    }
+    const isStudyMystery = studyState.active && (!studyState.revealed || studyState.studySubmode === 'click3d');
+    const buttonsHtml = items
+      .slice(0, 60)
+      .map((it, idx) => {
+        const key = it.kind === 'pathway' ? `pw:${it.pathwayIndex}` : it.id;
+        const label = isStudyMystery
+          ? `Alvo ${idx + 1} de ${items.length} — ${it.topography}`
+          : `${it.name} (${it.kind === 'pathway' ? 'Via' : it.topography})`;
+        return `<button type="button" class="scene-a11y-item" data-a11y-kind="${it.kind}" data-a11y-key="${key}">${label}</button>`;
+      })
+      .join('');
+    sceneA11yPanelEl.innerHTML = `
+      <div class="scene-a11y-head">
+        <strong>Estruturas e vias na cena (${items.length})</strong>
+        <button type="button" class="mini-btn" id="btn-scene-a11y-focus-canvas">Voltar ao 3D</button>
+      </div>
+      <div class="scene-a11y-list">${buttonsHtml}</div>
+    `;
+    sceneA11yPanelEl.querySelector('#btn-scene-a11y-focus-canvas')?.addEventListener('click', () => {
+      document.getElementById('viewport-canvas-target')?.focus();
+    });
+    sceneA11yPanelEl.querySelectorAll('.scene-a11y-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.a11yKind;
+        const key = btn.dataset.a11yKey;
+        if (kind === 'pathway') {
+          const pIdx = Number(String(key).replace('pw:', ''));
+          viewer?.selectPathwayByIndex(pIdx);
+        } else {
+          const match = items.find((it) => it.id === key);
+          if (match?.object) {
+            viewer?._commitSelectedObject(match.object);
+          } else {
+            viewer?.focusStructureById(key, { select: true, animate: true });
+          }
+        }
+        openInspectorForDevice();
+      });
+    });
+  }
+
+  function openShortcutsModal(invokerEl = null) {
+    if (!shortcutsModalEl) return;
+    shortcutsModalEl.innerHTML = `
+      <div class="modal-card modal-card-shortcuts">
+        <div class="modal-header">
+          <div>
+            <div class="credits-modal-kicker">Teclado &amp; Leitor de Tela</div>
+            <h2 id="shortcuts-modal-title" tabindex="-1">Atalhos de Teclado e Acessibilidade</h2>
+          </div>
+          <button type="button" id="btn-close-shortcuts" class="mini-btn">${iconClose({ size: 13 })} Fechar</button>
+        </div>
+        <div class="modal-body shortcuts-grid">
+          <section class="shortcuts-group">
+            <h3>Navegação Geral</h3>
+            <dl>
+              <div><dt><kbd>Tab</kbd></dt><dd>Avança entre painéis, skip links no topo e controles</dd></div>
+              <div><dt><kbd>Ctrl</kbd>+<kbd>Q</kbd> / <kbd>Ctrl</kbd>+<kbd>K</kbd></dt><dd>Abrir Busca Global do Atlas</dd></div>
+              <div><dt><kbd>?</kbd></dt><dd>Abrir este guia de atalhos</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Fechar modais, menu móvel ou sair da aula guiada</dd></div>
+            </dl>
+          </section>
+          <section class="shortcuts-group">
+            <h3>Cérebro 3D (com o canvas focado)</h3>
+            <dl>
+              <div><dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Orbitar câmera (<kbd>Shift</kbd> + setas move o enquadramento)</dd></div>
+              <div><dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Aproximar ou afastar zoom</dd></div>
+              <div><dt><kbd>0</kbd> ou <kbd>Home</kbd></dt><dd>Reposicionar câmera na vista 3/4 padrão</dd></div>
+              <div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Percorrer estruturas e vias visíveis (sem spoiler no modo Estudo)</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>Inspecionar ou confirmar estrutura destacada</dd></div>
+              <div><dt><kbd>D</kbd> / <kbd>Z</kbd></dt><dd>Dissecar estrutura selecionada / desfazer último corte</dd></div>
+            </dl>
+          </section>
+          <section class="shortcuts-group">
+            <h3>Ressonância 2D &amp; Vídeos 3D</h3>
+            <dl>
+              <div><dt><kbd>Setas</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd></dt><dd>Navegar fatias da RM 2D (com o corte focado)</dd></div>
+              <div><dt><kbd>Espaço</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Reproduzir/pausar e avançar/voltar 5s nos Vídeos 3D</dd></div>
+            </dl>
+          </section>
+          <section class="shortcuts-group">
+            <h3>Simulados, Flashcards &amp; Revisão</h3>
+            <dl>
+              <div><dt><kbd>A</kbd>–<kbd>D</kbd> ou <kbd>1</kbd>–<kbd>4</kbd></dt><dd>Selecionar alternativa em questões objetivas</dd></div>
+              <div><dt><kbd>R</kbd></dt><dd>Revelar resposta em flashcards ou resposta mental</dd></div>
+              <div><dt><kbd>1</kbd> / <kbd>2</kbd></dt><dd>Após revelar: marcar Dominei/Acertei (1) ou Revisar/Errei (2)</dd></div>
+              <div><dt><kbd>F</kbd> / <kbd>N</kbd></dt><dd>Marcar dúvida (F) ou ir para a próxima questão (N)</dd></div>
+            </dl>
+          </section>
+        </div>
+      </div>
+    `;
+    const closeBtn = shortcutsModalEl.querySelector('#btn-close-shortcuts');
+    closeBtn?.addEventListener('click', () => closeNativeModalDialog(shortcutsModalEl));
+    openNativeModalDialog(shortcutsModalEl, { focusEl: closeBtn, invokerEl });
+  }
 
   const guidedState = {
     active: false,
@@ -327,9 +487,12 @@ function mountAtlasApp({ user, onLogout }) {
   function applyPanelCollapseUI() {
     appShellEl.classList.toggle('is-left-collapsed', panelState.leftCollapsed);
     appShellEl.classList.toggle('is-right-collapsed', panelState.rightCollapsed);
+    const isPhoneDrawerOpen =
+      currentDeviceProfile.formFactor === 'phone' && !panelState.leftCollapsed;
+    if (viewportWrapEl) viewportWrapEl.inert = isPhoneDrawerOpen;
+    if (inspectorEl) inspectorEl.inert = isPhoneDrawerOpen;
     if (mobileDrawerBackdropEl) {
-      mobileDrawerBackdropEl.hidden =
-        currentDeviceProfile.formFactor !== 'phone' || panelState.leftCollapsed;
+      mobileDrawerBackdropEl.hidden = !isPhoneDrawerOpen;
     }
     if (currentDeviceProfile.formFactor === 'phone') {
       setSheetSnap(sheetSnap);
@@ -581,9 +744,15 @@ function mountAtlasApp({ user, onLogout }) {
   function syncTopModeUI() {
     if (topModeBarEl) {
       topModeBarEl.querySelectorAll('.top-mode-btn').forEach((btn) => {
-        btn.classList.toggle('is-active', btn.dataset.appMode === appState.mode);
+        const active = btn.dataset.appMode === appState.mode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      wireRovingFocusGroup(topModeBarEl, '.top-mode-btn', {
+        focusgroupValue: 'tablist wrap',
       });
     }
+    syncAppDocumentTitle();
     const submodes = Array.isArray(activeSubmodule?.submodes) ? activeSubmodule.submodes : [];
     const showSubmodeBar = appState.mode === 'bases' && submodes.length > 0;
     if (basesSubmodeBarEl) {
@@ -1803,21 +1972,58 @@ function mountAtlasApp({ user, onLogout }) {
   }
 
   function syncRenderSuspension() {
-    if (!viewer) return;
-    const examBlocking = Boolean(
-      examOverlayEl && !examOverlayEl.hidden && !examOverlayEl.classList.contains('is-3d-peek')
-    );
+    const examOpen = Boolean(examOverlayEl && !examOverlayEl.hidden);
+    const examBlocking = Boolean(examOpen && !examOverlayEl.classList.contains('is-3d-peek'));
     const basesBlocking = Boolean(basesPracticeOverlayEl && !basesPracticeOverlayEl.hidden);
-    const dailyBlocking = Boolean(
-      dailyReviewOverlayEl &&
-        !dailyReviewOverlayEl.hidden &&
-        !dailyReviewOverlayEl.classList.contains('is-3d-peek')
-    );
-    viewer.setRenderSuspended(examBlocking || basesBlocking || dailyBlocking);
+    const dailyOpen = Boolean(dailyReviewOverlayEl && !dailyReviewOverlayEl.hidden);
+    const dailyBlocking = Boolean(dailyOpen && !dailyReviewOverlayEl.classList.contains('is-3d-peek'));
+    const tutorialOpen = Boolean(welcomeTutorialEl && !welcomeTutorialEl.hidden);
+
+    if (viewer) {
+      viewer.setRenderSuspended(examBlocking || basesBlocking || dailyBlocking);
+    }
+
+    if (examOpen) {
+      overlayFocus.open('exam', {
+        overlayEl: examOverlayEl,
+        isModal: () => examBlocking,
+      });
+    } else {
+      overlayFocus.close('exam');
+    }
+
+    if (basesBlocking) {
+      overlayFocus.open('bases', {
+        overlayEl: basesPracticeOverlayEl,
+        isModal: () => true,
+      });
+    } else {
+      overlayFocus.close('bases');
+    }
+
+    if (dailyOpen) {
+      overlayFocus.open('daily', {
+        overlayEl: dailyReviewOverlayEl,
+        isModal: () => dailyBlocking,
+      });
+    } else {
+      overlayFocus.close('daily');
+    }
+
+    if (tutorialOpen) {
+      overlayFocus.open('tutorial', {
+        overlayEl: welcomeTutorialEl,
+        isModal: () => true,
+      });
+    } else {
+      overlayFocus.close('tutorial');
+    }
+
+    syncAppDocumentTitle();
   }
 
   const overlayObserver = new MutationObserver(() => syncRenderSuspension());
-  for (const el of [examOverlayEl, basesPracticeOverlayEl, dailyReviewOverlayEl]) {
+  for (const el of [examOverlayEl, basesPracticeOverlayEl, dailyReviewOverlayEl, welcomeTutorialEl]) {
     if (el) {
       overlayObserver.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
     }
@@ -2003,6 +2209,12 @@ function mountAtlasApp({ user, onLogout }) {
   }
 
   viewer = new AtlasViewer(viewportEl, {
+    onA11yAnnounce: (msg) => {
+      announcePolite(msg);
+    },
+    onSceneItemsChange: (items) => {
+      renderSceneA11yPanel(items);
+    },
     onDisambiguateTap: (info) => {
       showTouchDisambig(info);
     },
@@ -2014,17 +2226,23 @@ function mountAtlasApp({ user, onLogout }) {
       if (appState.mri !== 'off' && appState.mriMode === 'split') refreshMri();
       if (state.cutPerformed && hoverTooltipEl) {
         if (studyState.active) {
-          hoverTooltipEl.hidden = false;
-          hoverTooltipEl.textContent =
+          const msg =
             state.lastKind === 'pathway'
               ? 'Dissecado: Via ocultada'
               : 'Dissecado: Estrutura ocultada';
+          hoverTooltipEl.hidden = false;
+          hoverTooltipEl.textContent = msg;
+          announcePolite(msg);
           window.setTimeout(() => clearHoverTooltip(), 1900);
         } else if (state.lastLabel) {
+          const msg = `Dissecado: ${state.lastLabel}`;
           hoverTooltipEl.hidden = false;
-          hoverTooltipEl.textContent = `Dissecado: ${state.lastLabel}`;
+          hoverTooltipEl.textContent = msg;
+          announcePolite(msg);
           window.setTimeout(() => clearHoverTooltip(), 1900);
         }
+      } else if (!state.cutPerformed && state.lastLabel) {
+        announcePolite(`Restaurado: ${state.lastLabel}`);
       }
     },
     onSelect: (userData) => {
@@ -3075,16 +3293,16 @@ function mountAtlasApp({ user, onLogout }) {
     const svgHtml = renderQrCodeSvg(shareUrl);
 
     qrClassroomModalEl.innerHTML = `
-      <div class="modal-card modal-card-qr" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <div class="modal-card modal-card-qr">
         <div class="modal-header">
           <div>
             <div class="credits-modal-kicker">Modo Sala de Aula · Link Direto</div>
-            <h2 id="qr-modal-title">QR Code desta Visão 3D</h2>
+            <h2 id="qr-modal-title" tabindex="-1">QR Code desta Visão 3D</h2>
           </div>
           <button type="button" id="btn-close-qr-modal" class="mini-btn">${iconClose({ size: 13 })} Fechar</button>
         </div>
         <div class="qr-stage-box">
-          <div class="qr-svg-frame">${svgHtml}</div>
+          <div class="qr-svg-frame" role="img" aria-label="Código QR para abrir esta visualização 3D">${svgHtml}</div>
           <div class="qr-context-meta">
             <strong>${title}</strong>
             <span>${detailText}</span>
@@ -3098,32 +3316,32 @@ function mountAtlasApp({ user, onLogout }) {
         </div>
       </div>
     `;
-    qrClassroomModalEl.hidden = false;
-
-    qrClassroomModalEl.querySelector('#btn-close-qr-modal')?.addEventListener('click', () => {
-      qrClassroomModalEl.hidden = true;
+    const closeQrBtn = qrClassroomModalEl.querySelector('#btn-close-qr-modal');
+    closeQrBtn?.addEventListener('click', () => {
+      closeNativeModalDialog(qrClassroomModalEl);
     });
-    qrClassroomModalEl.onclick = (e) => {
-      if (e.target === qrClassroomModalEl) qrClassroomModalEl.hidden = true;
-    };
     qrClassroomModalEl.querySelector('#btn-qr-copy-link')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       try {
         await navigator.clipboard.writeText(shareUrl);
         btn.innerHTML = `${iconCheck({ size: 14 })} Link copiado!`;
+        announcePolite('Link do QR Code copiado.');
         setTimeout(() => {
           btn.innerHTML = `${iconLink({ size: 14 })} Copiar Link`;
         }, 1600);
       } catch {
-        // Ignore clipboard errors safely
+        announcePolite('Não foi possível copiar o link automaticamente.');
       }
     });
+    openNativeModalDialog(qrClassroomModalEl, { focusEl: closeQrBtn });
   }
 
   function handleExportPlate() {
     if (studyState.active) {
+      const msg = 'Exportação de Prancha PNG 2K bloqueada no Estudo Ativo (Sem Spoiler).';
       hoverTooltipEl.hidden = false;
-      hoverTooltipEl.textContent = 'Exportação de Prancha PNG 2K bloqueada no Estudo Ativo (Sem Spoiler).';
+      hoverTooltipEl.textContent = msg;
+      announcePolite(msg);
       window.setTimeout(() => clearHoverTooltip(), 2600);
       return;
     }
@@ -3168,8 +3386,10 @@ function mountAtlasApp({ user, onLogout }) {
     });
 
     if (res?.ok) {
+      const msg = `Prancha 2K salva: ${res.filename}`;
       hoverTooltipEl.hidden = false;
-      hoverTooltipEl.textContent = `Prancha 2K salva: ${res.filename}`;
+      hoverTooltipEl.textContent = msg;
+      announcePolite(msg);
       window.setTimeout(() => clearHoverTooltip(), 2400);
     }
   }
@@ -3321,12 +3541,73 @@ function mountAtlasApp({ user, onLogout }) {
     },
   });
 
+  // Skip Links com abertura automática de painel retraído
+  document.querySelectorAll('.skip-link[data-skip-target]').forEach((link) => {
+    link.addEventListener(
+      'click',
+      (e) => {
+        const dest = link.dataset.skipTarget;
+        if (dest === 'sidebar') {
+          e.preventDefault();
+          if (panelState.leftCollapsed) {
+            panelState.leftCollapsed = false;
+            if (currentDeviceProfile.formFactor === 'tablet') {
+              panelState.rightCollapsed = true;
+            }
+            applyPanelCollapseUI();
+          }
+          sidebarEl?.focus();
+        } else if (dest === 'inspector') {
+          e.preventDefault();
+          if (currentDeviceProfile.formFactor === 'phone') {
+            if (sheetSnap === 'peek') setSheetSnap('half');
+          } else if (panelState.rightCollapsed) {
+            panelState.rightCollapsed = false;
+            if (currentDeviceProfile.formFactor === 'tablet') {
+              panelState.leftCollapsed = true;
+            }
+            applyPanelCollapseUI();
+          }
+          inspectorContentEl?.focus();
+        } else if (dest === 'viewport') {
+          e.preventDefault();
+          document.getElementById('viewport-canvas-target')?.focus();
+        }
+      },
+      { signal }
+    );
+  });
+
+  // Atalho global "?" para abrir guia de atalhos + Esc para fechar gaveta mobile
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && currentDeviceProfile.formFactor === 'phone' && !panelState.leftCollapsed) {
+        if (!isAnyNativeDialogOpen() && !overlayFocus.hasActiveModal()) {
+          e.preventDefault();
+          panelState.leftCollapsed = true;
+          applyPanelCollapseUI();
+          mobileMenuBtnEl?.focus();
+          return;
+        }
+      }
+      if (e.key === '?' && !shouldIgnoreGlobalShortcut(e)) {
+        if (isAnyNativeDialogOpen()) return;
+        e.preventDefault();
+        openShortcutsModal();
+      }
+    },
+    { signal }
+  );
+
   globalSearchBtnEl?.addEventListener(
     'click',
     () => {
       if (studyState.active) {
+        const msg = 'Busca bloqueada durante o Estudo Ativo (Sem Spoiler).';
         hoverTooltipEl.hidden = false;
-        hoverTooltipEl.textContent = 'Busca bloqueada durante o Estudo Ativo (Sem Spoiler).';
+        hoverTooltipEl.textContent = msg;
+        announcePolite(msg);
         window.setTimeout(() => clearHoverTooltip(), 2200);
         return;
       }
@@ -3359,13 +3640,7 @@ function mountAtlasApp({ user, onLogout }) {
     }
   });
 
-  const onEscapeQrModal = (e) => {
-    if (e.key === 'Escape' && qrClassroomModalEl && !qrClassroomModalEl.hidden) {
-      e.preventDefault();
-      qrClassroomModalEl.hidden = true;
-    }
-  };
-  document.addEventListener('keydown', onEscapeQrModal, { signal });
+  // Native dialogs handle Escape/light-dismiss automatically.
 
   async function start() {
     try {
@@ -3416,6 +3691,10 @@ function mountAtlasApp({ user, onLogout }) {
         onLogout,
         onToggleSound: () => {
           toggleUiSound();
+        },
+        onOpenShortcuts: () => {
+          closeMobileDrawerIfPhone();
+          openShortcutsModal(sidebarEl.querySelector('#btn-sidebar-shortcuts'));
         },
         onOpenTutorial: () => {
           soundEngine.playUiClick();
@@ -3692,10 +3971,14 @@ function mountAtlasApp({ user, onLogout }) {
         viewer.setExternalFocus(focusSpec);
       },
       onOpenCredits: () => {
-        creditsModalEl.hidden = false;
+        openNativeModalDialog(creditsModalEl, {
+          focusEl: document.getElementById('btn-close-credits'),
+        });
       },
       onOpenTerms: () => {
-        if (termsModalEl) termsModalEl.hidden = false;
+        openNativeModalDialog(termsModalEl, {
+          focusEl: document.getElementById('btn-close-terms'),
+        });
       },
       // MRI Callbacks
       onMriModalityChange: (mod) => {
@@ -3765,8 +4048,8 @@ function mountAtlasApp({ user, onLogout }) {
           !examOverlay.isOpen &&
           !basesPracticeOverlay.isOpen &&
           !dailyReviewOverlay.isOpen &&
-          creditsModalEl.hidden &&
-          (!termsModalEl || termsModalEl.hidden)
+          !creditsModalEl?.open &&
+          !termsModalEl?.open
         ) {
           welcomeTutorial.open({ startStage: 'welcome', manual: false });
         }
@@ -3825,13 +4108,17 @@ function mountAtlasApp({ user, onLogout }) {
     if (mobileDrawerBackdropEl) {
       mobileDrawerBackdropEl.hidden = true;
     }
+    overlayFocus.reset();
+    if (viewportWrapEl) viewportWrapEl.inert = false;
+    if (inspectorEl) inspectorEl.inert = false;
+    closeNativeModalDialog(qrClassroomModalEl);
+    closeNativeModalDialog(shortcutsModalEl);
+    closeNativeModalDialog(globalSearchModalEl);
     if (qrClassroomModalEl) {
       qrClassroomModalEl.innerHTML = '';
-      qrClassroomModalEl.hidden = true;
     }
     if (globalSearchModalEl) {
       globalSearchModalEl.innerHTML = '';
-      globalSearchModalEl.hidden = true;
     }
     if (dailyReviewOverlayEl) {
       dailyReviewOverlayEl.innerHTML = '';
@@ -3858,8 +4145,8 @@ function mountAtlasApp({ user, onLogout }) {
     mriSplitPaneEl.hidden = true;
     hoverTooltipEl.hidden = true;
     hoverTooltipEl.textContent = '';
-    creditsModalEl.hidden = true;
-    if (termsModalEl) termsModalEl.hidden = true;
+    closeNativeModalDialog(creditsModalEl);
+    closeNativeModalDialog(termsModalEl);
     viewportWrapEl.classList.remove('is-mri-split', 'has-guided-card', 'has-overview-bar', 'has-pathway-legend');
     appShellEl.classList.remove('is-left-collapsed', 'is-right-collapsed');
     loadingEl.classList.remove('fade-out');
@@ -3881,33 +4168,22 @@ function initApp() {
   let unmountCurrent = null;
   let authController = null;
 
+  installDialogLightDismissFallback(creditsModalEl);
+  installDialogLightDismissFallback(termsModalEl);
+  installDialogLightDismissFallback(document.getElementById('qr-classroom-modal'));
+  installDialogLightDismissFallback(document.getElementById('shortcuts-modal'));
+  initLiveAnnouncer();
+  updateDocumentTitle('Entrar');
+
   closeCreditsBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (creditsModalEl) creditsModalEl.hidden = true;
-  });
-  creditsModalEl?.addEventListener('click', (e) => {
-    if (e.target === creditsModalEl) creditsModalEl.hidden = true;
+    closeNativeModalDialog(creditsModalEl);
   });
   closeTermsBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (termsModalEl) termsModalEl.hidden = true;
-  });
-  termsModalEl?.addEventListener('click', (e) => {
-    if (e.target === termsModalEl) termsModalEl.hidden = true;
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (creditsModalEl && !creditsModalEl.hidden) {
-        e.preventDefault();
-        creditsModalEl.hidden = true;
-      }
-      if (termsModalEl && !termsModalEl.hidden) {
-        e.preventDefault();
-        termsModalEl.hidden = true;
-      }
-    }
+    closeNativeModalDialog(termsModalEl);
   });
 
   const loginView = new LoginView(authScreenEl, {
@@ -3920,10 +4196,10 @@ function initApp() {
       }
     },
     onOpenCredits: () => {
-      if (creditsModalEl) creditsModalEl.hidden = false;
+      openNativeModalDialog(creditsModalEl, { focusEl: closeCreditsBtn });
     },
     onOpenTerms: () => {
-      if (termsModalEl) termsModalEl.hidden = false;
+      openNativeModalDialog(termsModalEl, { focusEl: closeTermsBtn });
     },
   });
 

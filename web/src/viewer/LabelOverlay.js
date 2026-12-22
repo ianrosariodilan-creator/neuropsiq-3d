@@ -30,6 +30,7 @@ export class LabelOverlay {
 
     this.root = document.createElement('div');
     this.root.className = 'label-overlay-root';
+    this.root.setAttribute('aria-hidden', 'true');
 
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('class', 'label-leaders-svg');
@@ -240,7 +241,7 @@ export class LabelOverlay {
         item.lineEl.classList.toggle('is-alert-danger', alertInfo?.severity === 'danger');
         item.dotEl.classList.toggle('is-alert-warning', alertInfo?.severity === 'warning');
         item.dotEl.classList.toggle('is-alert-danger', alertInfo?.severity === 'danger');
-        item.badgeEl.textContent = alertInfo ? `⚠ ${item.name}` : item.name;
+        item.badgeEl.textContent = alertInfo ? `! ${item.name}` : item.name;
 
         if (this.mode === 'all') {
           show = isActive;

@@ -22,6 +22,7 @@ import {
   iconRotateCcw,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
+import { announcePolite, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -66,12 +67,45 @@ export class ExamOverlay {
     this.resultsFilter = 'all';
 
     this._onKeyDown = (e) => {
-      if (!this.isOpen || e.key !== 'Escape') return;
-      e.preventDefault();
-      if (this.is3dPeek) {
-        this._exit3dPeek();
-      } else {
-        this.close();
+      if (!this.isOpen) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (this.is3dPeek) {
+          this._exit3dPeek();
+        } else {
+          this.close();
+        }
+        return;
+      }
+      if (this.mode !== 'runner' || this.is3dPeek || !this.session) return;
+      if (shouldIgnoreGlobalShortcut(e)) return;
+
+      const s = this.session;
+      const q = s.questions?.[s.currentIndex];
+      if (!q) return;
+      const answers = this._getSessionAnswers();
+      const isAnswered = Boolean(answers[q.id]);
+      const key = (e.key || '').toLowerCase();
+
+      if (!isAnswered && (key === 'a' || key === 'b' || key === 'c' || key === 'd' || key === '1' || key === '2' || key === '3' || key === '4')) {
+        const idxMap = { a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 };
+        const opt = q.options?.[idxMap[key]];
+        if (opt) {
+          e.preventDefault();
+          this._selectAnswer(q, opt.letter);
+          const ok = opt.letter === q.correctOption;
+          announcePolite(ok ? `Resposta ${opt.letter} correta.` : `Resposta ${opt.letter} incorreta. Gabarito: ${q.correctOption}.`);
+        }
+      } else if (key === 'f') {
+        e.preventDefault();
+        const flagged = toggleQuestionFlag(q.id);
+        this.onProgressChanged?.();
+        announcePolite(flagged ? 'Questão marcada para revisar.' : 'Marcação de revisão removida.');
+        this._render({ preserveBodyScroll: true });
+      } else if (key === 'n' && isAnswered) {
+        e.preventDefault();
+        if (s.currentIndex >= s.questions.length - 1) this._finishSession();
+        else this._goToQuestion(s.currentIndex + 1);
       }
     };
     document.addEventListener('keydown', this._onKeyDown);
@@ -117,6 +151,9 @@ export class ExamOverlay {
     this.session = null;
     this.rootEl.hidden = false;
     this.rootEl.classList.remove('is-3d-peek');
+    this.rootEl.setAttribute('role', 'dialog');
+    this.rootEl.setAttribute('aria-modal', 'true');
+    this.rootEl.setAttribute('aria-label', 'Avaliações DSM-5-TR e Circuitos');
     this._render();
   }
 
@@ -338,6 +375,7 @@ export class ExamOverlay {
     if (!question) return;
     this.is3dPeek = true;
     this.rootEl.classList.add('is-3d-peek');
+    this.rootEl.setAttribute('aria-modal', 'false');
     this._render();
     this.onViewIn3D?.(question);
   }
@@ -345,6 +383,7 @@ export class ExamOverlay {
   _exit3dPeek() {
     this.is3dPeek = false;
     this.rootEl.classList.remove('is-3d-peek');
+    this.rootEl.setAttribute('aria-modal', 'true');
     this._render();
   }
 

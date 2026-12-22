@@ -34,6 +34,11 @@ import {
   iconTargetReticle,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
+import {
+  announcePolite,
+  describe2dSliceZone,
+  shouldIgnoreGlobalShortcut,
+} from '../utils/a11y.js';
 
 const PLANE_FALLBACK_META = {
   coronal: { min_mm: -112, max_mm: 76, phys_w: 192, phys_h: 192, center_ras: [0, 18], tile_w: 385, tile_h: 385 },
@@ -158,14 +163,60 @@ export class NeuroBasesPracticeOverlay {
         this.close();
         return;
       }
-      if (e.code === 'Space' && this.activeTab === 'fc_identify') {
-        const tag = (document.activeElement?.tagName || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea') return;
+      if (shouldIgnoreGlobalShortcut(e)) return;
+      const key = (e.key || '').toLowerCase();
+
+      if (this.activeTab === 'fc_identify') {
         const card = this._getActiveFlashcard();
-        if (card && !this.fcRevealed) {
+        if (!card) return;
+        if (!this.fcRevealed && (e.code === 'Space' || key === 'r')) {
           e.preventDefault();
           this.fcRevealed = true;
+          const stName = this.slicesAtlas?.structures?.[card.abk]?.namePt || card.abk;
+          announcePolite(`Estrutura revelada: ${stName}. Pressione 1 para Acertei ou 2 para Errei.`);
           this._render({ preserveBodyScroll: true });
+        } else if (this.fcRevealed && (key === '1' || key === '2')) {
+          e.preventDefault();
+          const btnId = key === '1' ? '#btn-bases-fc-hit' : '#btn-bases-fc-miss';
+          this.rootEl.querySelector(btnId)?.click();
+        } else if (key === 'f') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-fc-flag')?.click();
+        }
+        return;
+      }
+
+      if (this.activeTab === 'simulados' && this.simMode === 'runner' && this.session) {
+        const s = this.session;
+        const q = s.questions?.[s.currentIndex];
+        if (!q) return;
+        const isAnswered = Boolean(this._getSessionAnswers()[q.id]);
+        if (q.type === 'mental') {
+          const isRev = s.mentalRevealedIds?.has(q.id);
+          if (!isRev && !isAnswered && key === 'r') {
+            e.preventDefault();
+            this.rootEl.querySelector('#btn-bases-reveal-mental')?.click();
+          } else if (isRev && !isAnswered && (key === '1' || key === '2')) {
+            e.preventDefault();
+            this.rootEl.querySelector(key === '1' ? '#btn-bases-mental-hit' : '#btn-bases-mental-miss')?.click();
+          }
+        } else if (!isAnswered && (key === 'a' || key === 'b' || key === 'c' || key === 'd' || key === '1' || key === '2' || key === '3' || key === '4')) {
+          const idxMap = { a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 };
+          const opt = q.options?.[idxMap[key]];
+          if (opt) {
+            e.preventDefault();
+            const ok = opt.letter === q.correctOption;
+            this._recordAnswer(q, opt.letter, ok);
+            announcePolite(ok ? `Resposta ${opt.letter} correta.` : `Resposta ${opt.letter} incorreta. Gabarito: ${q.correctOption}.`);
+          }
+        }
+        if (key === 'f') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-flag-q')?.click();
+        } else if (key === 'n' && isAnswered) {
+          e.preventDefault();
+          const btn = this.rootEl.querySelector('#btn-bases-next, #btn-bases-finish');
+          btn?.click();
         }
       }
     };
@@ -234,6 +285,9 @@ export class NeuroBasesPracticeOverlay {
     }
     this.isOpen = true;
     this.rootEl.hidden = false;
+    this.rootEl.setAttribute('role', 'dialog');
+    this.rootEl.setAttribute('aria-modal', 'true');
+    this.rootEl.setAttribute('aria-label', 'Prática Seccional e Flashcards de Bases Neuroanatômicas');
     this._render({ resetBodyScroll: true });
     mriDataLoader
       .getMeta()
@@ -590,6 +644,7 @@ export class NeuroBasesPracticeOverlay {
         type: 'correct',
         text: `Correto! ${clickedSt.namePt}${clickedSt.region ? ` (${clickedSt.region})` : ''}.`,
       };
+      announcePolite(`Correto! ${clickedSt.namePt}.`);
     } else {
       soundEngine.playAnswerWrong();
       if (!this.fcHadMiss) {
@@ -604,6 +659,7 @@ export class NeuroBasesPracticeOverlay {
         type: 'wrong',
         text: `Você clicou em: ${clickedSt.namePt}. Tente outro alvo!`,
       };
+      announcePolite(`Incorreto. Esse alvo corresponde a ${clickedSt.namePt}. Tente outro alvo.`);
     }
     this._render({ preserveBodyScroll: true });
   }
@@ -865,12 +921,32 @@ export class NeuroBasesPracticeOverlay {
     })().catch(() => {});
   }
 
-  _renderPinButtonHtml({ code, idx, xPct, yPct, revealed, targetAbk }) {
+  _renderPinButtonHtml({
+    code,
+    idx,
+    xPct,
+    yPct,
+    revealed,
+    targetAbk,
+    pinOrder = 1,
+    totalPins = 1,
+    plane = 'axial',
+  }) {
     const key = `${code}:${idx}`;
     let cls = 'bases-pin-dot';
-    if (revealed && code === targetAbk) cls += ' is-pin-correct';
-    else if (this.fcWrongPinKeys.has(key)) cls += ' is-pin-wrong';
-    return `<button type="button" class="${cls}" data-pin-abk="${escapeHtml(code)}" data-pin-idx="${idx}" style="left:${xPct}%;top:${yPct}%" aria-label="Alvo anatômico">${iconTargetReticle({ size: 22, className: 'bases-reticle-svg' })}</button>`;
+    let stateNote = '';
+    if (revealed && code === targetAbk) {
+      cls += ' is-pin-correct';
+      const targetName = this.slicesAtlas?.structures?.[targetAbk]?.namePt || 'correto';
+      stateNote = ` — Alvo correto: ${targetName}`;
+    } else if (this.fcWrongPinKeys.has(key)) {
+      cls += ' is-pin-wrong';
+      const wrongName = this.slicesAtlas?.structures?.[code]?.namePt || '';
+      stateNote = wrongName ? ` — Já tentado: ${wrongName}` : ' — Já tentado';
+    }
+    const zoneDesc = describe2dSliceZone(xPct, yPct, plane);
+    const ariaLabel = `Alvo ${pinOrder} de ${totalPins}, ${zoneDesc}${stateNote}`;
+    return `<button type="button" class="${cls}" data-pin-abk="${escapeHtml(code)}" data-pin-idx="${idx}" style="left:${xPct}%;top:${yPct}%" aria-label="${escapeHtml(ariaLabel)}">${iconTargetReticle({ size: 22, className: 'bases-reticle-svg' })}</button>`;
   }
 
   _renderSlicePaneHtml({
@@ -950,7 +1026,8 @@ export class NeuroBasesPracticeOverlay {
         if (pinMode) {
           let html = '';
           const perAbkIdx = new Map();
-          for (const pm of mp.pinMarkers) {
+          const totalMpPins = mp.pinMarkers.length;
+          mp.pinMarkers.forEach((pm, pIdx) => {
             const idx = perAbkIdx.get(pm.abk) || 0;
             perAbkIdx.set(pm.abk, idx + 1);
             html += this._renderPinButtonHtml({
@@ -960,8 +1037,11 @@ export class NeuroBasesPracticeOverlay {
               yPct: pm.yPct,
               revealed,
               targetAbk,
+              pinOrder: pIdx + 1,
+              totalPins: totalMpPins,
+              plane,
             });
-          }
+          });
           if (revealed && targetAbk) {
             const showPts = this.bilateral ? mp.targetMarkers : mp.targetMarkers.slice(0, 1);
             const revealedName = this.slicesAtlas?.structures?.[targetAbk]?.namePt || '';
@@ -1036,18 +1116,26 @@ export class NeuroBasesPracticeOverlay {
       const buildMarkersHtml = (coordKey) => {
         if (pinMode) {
           let html = '';
+          const flatPins = [];
           for (const [code, pts] of Object.entries(sl.markers || {})) {
             pts.forEach((pt, idx) => {
-              html += this._renderPinButtonHtml({
-                code,
-                idx,
-                xPct: pt[coordKey],
-                yPct: pt.yPct,
-                revealed,
-                targetAbk,
-              });
+              flatPins.push({ code, pt, idx });
             });
           }
+          const totalAxPins = flatPins.length;
+          flatPins.forEach(({ code, pt, idx }, pIdx) => {
+            html += this._renderPinButtonHtml({
+              code,
+              idx,
+              xPct: pt[coordKey],
+              yPct: pt.yPct,
+              revealed,
+              targetAbk,
+              pinOrder: pIdx + 1,
+              totalPins: totalAxPins,
+              plane: 'axial',
+            });
+          });
           if (revealed && targetAbk && sl.markers?.[targetAbk]) {
             const pts = sl.markers[targetAbk];
             const showPts = this.bilateral ? pts : pts.slice(0, 1);

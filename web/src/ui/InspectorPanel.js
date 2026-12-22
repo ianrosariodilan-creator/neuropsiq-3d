@@ -29,6 +29,10 @@ import {
   iconPlay,
   iconRotateCcw,
 } from './icons.js';
+import {
+  describeRasTopography,
+  wireRovingFocusGroup,
+} from '../utils/a11y.js';
 
 const VENTRICULAR_FALLBACK_NAMES = {
   lateral_ventricles: 'Ventrículos Laterais',
@@ -262,9 +266,9 @@ export class InspectorPanel {
     const layersCtx = this._basesLayerContext;
     const layersStripHtml = layersCtx
       ? `
-      <div class="inspector-layers-strip" role="tablist" aria-label="Camadas Anatômicas deste Eixo">
-        <span class="inspector-layers-kicker">Camadas 3D</span>
-        <div class="inspector-layers-pills">
+      <div class="inspector-layers-strip">
+        <span class="inspector-layers-kicker" id="lbl-inspector-layers">Camadas 3D</span>
+        <div class="inspector-layers-pills" role="tablist" focusgroup="tablist wrap" aria-labelledby="lbl-inspector-layers">
           ${layersCtx.submodes
             .map(
               (s) => `
@@ -285,6 +289,7 @@ export class InspectorPanel {
         <button
           type="button"
           id="btn-start-guided"
+          aria-pressed="${isGuidedActive}"
           class="mode-btn mode-btn-guided ${isGuidedActive ? 'is-active' : ''} ${
             hasSubmodule && !isGuidedActive && !isStudyActive && this.onboardingHints.pulseGuidedBtn
               ? 'onboarding-pulse-glow'
@@ -297,6 +302,7 @@ export class InspectorPanel {
         <button
           type="button"
           id="btn-toggle-study"
+          aria-pressed="${isStudyActive}"
           class="mode-btn mode-btn-study ${isStudyActive ? 'is-active' : ''}"
           title="${isStudyActive ? 'Voltar ao modo de leitura normal' : 'Ocultar rótulos e testar conhecimento sem spoilers'}"
         >
@@ -332,6 +338,9 @@ export class InspectorPanel {
       btn.addEventListener('click', () => {
         this.onSelectBasesLayer?.(btn.dataset.inspectorMlayer);
       });
+    });
+    wireRovingFocusGroup(this.rootEl.querySelector('.inspector-layers-pills'), '.inspector-layer-btn', {
+      focusgroupValue: 'tablist wrap',
     });
   }
 
@@ -523,6 +532,7 @@ export class InspectorPanel {
             type="button"
             class="drug-pill status-${item.statusType} ${isActive ? 'is-active' : ''}"
             data-drug-id="${item.id}"
+            aria-pressed="${isActive}"
             title="${item.classLabel}"
           >
             ${item.name}
@@ -533,11 +543,12 @@ export class InspectorPanel {
     const compareBar = activeIntervention
       ? `
         <div class="pharma-compare-row">
-          <span class="pharma-compare-label">Comparar no 3D:</span>
-          <div class="segmented-group pharma-compare-seg">
+          <span class="pharma-compare-label" id="lbl-pharma-compare">Comparar no 3D:</span>
+          <div class="segmented-group pharma-compare-seg" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-pharma-compare">
             <button
               type="button"
               id="btn-compare-drug"
+              aria-pressed="${!isComparingBasal}"
               class="seg-btn ${!isComparingBasal ? 'active' : ''}"
             >
               Fármaco Ativo
@@ -545,6 +556,7 @@ export class InspectorPanel {
             <button
               type="button"
               id="btn-compare-basal"
+              aria-pressed="${isComparingBasal}"
               class="seg-btn ${isComparingBasal ? 'active' : ''}"
             >
               Ver Basal
@@ -589,10 +601,11 @@ export class InspectorPanel {
           }
         </div>
         ${dysregHtml}
-        <div class="drug-pill-list">
+        <div class="drug-pill-list" role="toolbar" focusgroup="toolbar wrap" aria-label="Selecionar fármaco para simulação">
           <button
             type="button"
             id="btn-drug-basal"
+            aria-pressed="${!activeIntervention}"
             class="drug-pill status-basal ${!activeIntervention ? 'is-active' : ''}"
             data-drug-id=""
           >
@@ -766,6 +779,8 @@ export class InspectorPanel {
         this.onSelectIntervention?.(drugId);
       });
     });
+    wireRovingFocusGroup(this.rootEl.querySelector('.drug-pill-list'), '.drug-pill');
+    wireRovingFocusGroup(this.rootEl.querySelector('.pharma-compare-seg'), '.seg-btn');
 
     this.rootEl.querySelector('#btn-compare-drug')?.addEventListener('click', () => {
       this.onToggleCompareBasal?.(false);
@@ -2123,12 +2138,12 @@ export class InspectorPanel {
       appMode === 'bases'
         ? `
         <div class="study-submode-row">
-          <span class="control-label">Formato do Estudo</span>
-          <div class="segmented-group" id="study-submode-segmented">
-            <button type="button" class="seg-btn ${!isClick3d ? 'active' : ''}" data-study-mode="recognize">
+          <span class="control-label" id="lbl-study-submode">Formato do Estudo</span>
+          <div class="segmented-group" id="study-submode-segmented" role="toolbar" focusgroup="toolbar wrap" aria-labelledby="lbl-study-submode">
+            <button type="button" class="seg-btn ${!isClick3d ? 'active' : ''}" aria-pressed="${!isClick3d}" data-study-mode="recognize">
               Reconhecer (???)
             </button>
-            <button type="button" class="seg-btn ${isClick3d ? 'active' : ''}" data-study-mode="click3d">
+            <button type="button" class="seg-btn ${isClick3d ? 'active' : ''}" aria-pressed="${isClick3d}" data-study-mode="click3d">
               Clique no 3D
             </button>
           </div>
@@ -2178,6 +2193,7 @@ export class InspectorPanel {
               <button
                 type="button"
                 id="btn-mark-mastered"
+                aria-pressed="${currentStatus === 'dominei'}"
                 class="study-assess-btn is-master ${currentStatus === 'dominei' ? 'active' : ''}"
               >
                 Dominei ✓
@@ -2185,6 +2201,7 @@ export class InspectorPanel {
               <button
                 type="button"
                 id="btn-mark-review"
+                aria-pressed="${currentStatus === 'revisar'}"
                 class="study-assess-btn is-review ${currentStatus === 'revisar' ? 'active' : ''}"
               >
                 Revisar depois ↻
@@ -2201,7 +2218,7 @@ export class InspectorPanel {
             </div>
             <div class="click3d-prompt-box">
               <strong>${cardData.clickPrompt}</strong>
-              <p>Clique diretamente sobre a estrutura correspondente no modelo 3D à esquerda.</p>
+              <p>Clique diretamente sobre a estrutura correspondente no modelo 3D à esquerda (ou foque o 3D e use colchetes e Enter).</p>
             </div>
             ${
               cStatus === 'wrong'
@@ -2265,6 +2282,7 @@ export class InspectorPanel {
             <button
               type="button"
               id="btn-mark-mastered"
+              aria-pressed="${currentStatus === 'dominei'}"
               class="study-assess-btn is-master ${currentStatus === 'dominei' ? 'active' : ''}"
             >
               Dominei ✓
@@ -2272,6 +2290,7 @@ export class InspectorPanel {
             <button
               type="button"
               id="btn-mark-review"
+              aria-pressed="${currentStatus === 'revisar'}"
               class="study-assess-btn is-review ${currentStatus === 'revisar' ? 'active' : ''}"
             >
               Revisar depois ↻
@@ -2282,19 +2301,19 @@ export class InspectorPanel {
     }
 
     const maskedChips = structureIds
-      .map((sid) => {
+      .map((sid, idx) => {
         const st = getStructureStudyStatus(subId, sid);
         const isCurrent = sid === targetSid;
-        const label =
-          isCurrent && revealed
-            ? centroids?.[sid]?.name || sid
-            : st === 'dominei'
-            ? '•••••••• ✓'
-            : st === 'revisar'
-            ? '•••••••• ↻'
-            : '••••••••';
         const statusCls = st === 'dominei' ? 'is-mastered' : st === 'revisar' ? 'is-review' : '';
-        return `<button type="button" class="chip-btn study-masked-chip ${statusCls} ${isCurrent ? 'is-current' : ''}" data-study-sid="${sid}">${label}</button>`;
+        if (isCurrent && revealed) {
+          const revName = centroids?.[sid]?.name || sid;
+          return `<button type="button" class="chip-btn study-masked-chip ${statusCls} is-current" aria-current="true" data-study-sid="${sid}">${revName}</button>`;
+        }
+        const visualDots = st === 'dominei' ? '•••••• ✓' : st === 'revisar' ? '•••••• ↻' : '••••••';
+        const statusLabel = st === 'dominei' ? ' — marcada como dominada' : st === 'revisar' ? ' — marcada para revisar' : '';
+        const currentLabel = isCurrent ? ' (selecionada)' : '';
+        const topo = describeRasTopography(centroids?.[sid]);
+        return `<button type="button" class="chip-btn study-masked-chip ${statusCls} ${isCurrent ? 'is-current' : ''}" ${isCurrent ? 'aria-current="true"' : ''} data-study-sid="${sid}"><span aria-hidden="true">${visualDots}</span><span class="visually-hidden">Estrutura ${idx + 1} de ${structureIds.length}, ${topo}${statusLabel}${currentLabel}</span></button>`;
       })
       .join('');
 
@@ -2357,6 +2376,7 @@ export class InspectorPanel {
         this.onStudyChangeMode?.(btn.dataset.studyMode);
       });
     });
+    wireRovingFocusGroup(this.rootEl.querySelector('#study-submode-segmented'), '.seg-btn');
     this.rootEl.querySelector('#btn-click3d-reveal')?.addEventListener('click', () => {
       this.onStudyClick3dReveal?.();
     });

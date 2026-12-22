@@ -145,21 +145,23 @@ export class LoginView {
         ${noticeBanner}
 
         <form id="login-form" class="auth-form" novalidate>
-          <label class="auth-field">
+          <label class="auth-field" for="login-email">
             <span>${isPreviewLoginEnabled ? 'E-mail ou Usuário' : 'E-mail'}</span>
             <input
-              type="text"
+              type="${isPreviewLoginEnabled ? 'text' : 'email'}"
+              inputmode="${isPreviewLoginEnabled ? 'text' : 'email'}"
               id="login-email"
               name="email"
-              autocomplete="username"
+              autocomplete="${isPreviewLoginEnabled ? 'username' : 'email'}"
               placeholder="${isPreviewLoginEnabled ? 'seu.email@instituicao.edu.br ou demo' : 'seu.email@instituicao.edu.br'}"
               value="${escapeHtml(this.lastEmail)}"
+              ${this.error ? 'aria-invalid="true" aria-describedby="login-error"' : ''}
               required
               ${disabledAttr}
             />
           </label>
 
-          <label class="auth-field">
+          <label class="auth-field" for="login-password">
             <span>Senha</span>
             <input
               type="password"
@@ -167,6 +169,7 @@ export class LoginView {
               name="password"
               autocomplete="current-password"
               placeholder="••••••••"
+              ${this.error ? 'aria-invalid="true" aria-describedby="login-error"' : ''}
               required
               ${disabledAttr}
             />
@@ -243,7 +246,11 @@ export class LoginView {
         if (errorEl) {
           errorEl.textContent = this.error;
           errorEl.hidden = false;
+          errorEl.setAttribute('role', 'alert');
         }
+        termsCheckbox?.setAttribute('aria-invalid', 'true');
+        termsCheckbox?.setAttribute('aria-describedby', 'login-error');
+        termsCheckbox?.focus();
         return;
       }
 
@@ -252,6 +259,17 @@ export class LoginView {
         if (errorEl) {
           errorEl.textContent = this.error;
           errorEl.hidden = false;
+          errorEl.setAttribute('role', 'alert');
+        }
+        if (!email) {
+          emailInput.setAttribute('aria-invalid', 'true');
+          emailInput.setAttribute('aria-describedby', 'login-error');
+          emailInput.focus();
+        } else {
+          emailInput.removeAttribute('aria-invalid');
+          passwordInput.setAttribute('aria-invalid', 'true');
+          passwordInput.setAttribute('aria-describedby', 'login-error');
+          passwordInput.focus();
         }
         return;
       }

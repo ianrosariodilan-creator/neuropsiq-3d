@@ -20,6 +20,7 @@ import {
   iconRotateCcw,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
+import { announcePolite, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -95,9 +96,58 @@ export class DailyReviewOverlay {
     };
 
     this._onKeyDown = (e) => {
-      if (!this.isOpen || e.key !== 'Escape') return;
-      e.preventDefault();
-      this.close();
+      if (!this.isOpen) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.close();
+        return;
+      }
+      if (shouldIgnoreGlobalShortcut(e)) return;
+      const item = this.queue[this.currentIndex];
+      if (!item) return;
+      const key = (e.key || '').toLowerCase();
+
+      if (item.kind === 'structure3d') {
+        if (!this.itemState.revealed && key === 'r') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-daily-reveal-3d')?.click();
+        } else if (this.itemState.revealed && (key === '1' || key === '2')) {
+          e.preventDefault();
+          this.rootEl.querySelector(key === '1' ? '#btn-daily-3d-hit' : '#btn-daily-3d-miss')?.click();
+        }
+      } else if (item.kind === 'bases_flashcard') {
+        if (!this.itemState.revealed && key === 'r') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-daily-fc-reveal')?.click();
+        } else if (this.itemState.revealed && (key === '1' || key === '2')) {
+          e.preventDefault();
+          this.rootEl.querySelector(key === '1' ? '#btn-daily-fc-hit' : '#btn-daily-fc-miss')?.click();
+        }
+      } else if (item.kind === 'dsm_question' || item.kind === 'bases_question') {
+        const isMental = item.question?.type === 'mental';
+        if (isMental) {
+          if (!this.itemState.revealed && !this.itemState.answered && key === 'r') {
+            e.preventDefault();
+            this.rootEl.querySelector('#btn-daily-reveal-mental')?.click();
+          } else if (this.itemState.revealed && !this.itemState.answered && (key === '1' || key === '2')) {
+            e.preventDefault();
+            this.rootEl.querySelector(key === '1' ? '#btn-daily-bmental-hit' : '#btn-daily-bmental-miss')?.click();
+          }
+        } else if (!this.itemState.answered && (key === 'a' || key === 'b' || key === 'c' || key === 'd' || key === '1' || key === '2' || key === '3' || key === '4')) {
+          const idxMap = { a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 };
+          const sel = item.kind === 'dsm_question' ? '.exam-opt-btn[data-daily-letter]' : '.exam-opt-btn[data-daily-bletter]';
+          const btns = this.rootEl.querySelectorAll(sel);
+          const targetBtn = btns[idxMap[key]];
+          if (targetBtn) {
+            e.preventDefault();
+            targetBtn.click();
+          }
+        }
+        if (key === 'n' && this.itemState.answered) {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-daily-next')?.click();
+        }
+      }
     };
     document.addEventListener('keydown', this._onKeyDown);
   }
@@ -118,6 +168,8 @@ export class DailyReviewOverlay {
     this._resetItemState();
     this.isOpen = true;
     this.rootEl.hidden = false;
+    this.rootEl.setAttribute('role', 'dialog');
+    this.rootEl.setAttribute('aria-label', 'Revisão Diária de 5 minutos');
     this._syncCurrentItemVisuals();
     this._render();
   }
@@ -220,6 +272,7 @@ export class DailyReviewOverlay {
   }
 
   _renderShell(innerHtml, { title = 'Revisão Diária (5 min)', subtitle = 'Repetição espaçada integrada (3D + Questões + RM)' } = {}) {
+    this.rootEl.setAttribute('aria-modal', this.is3dPeek ? 'false' : 'true');
     if (this.is3dPeek) {
       this.rootEl.innerHTML = `
         <div class="exam-peek-bar">
@@ -491,6 +544,7 @@ export class DailyReviewOverlay {
         };
         this.completedCount += 1;
         if (ok) this.hitsCount += 1;
+        announcePolite(ok ? `Resposta ${letter} correta.` : `Resposta ${letter} incorreta. Gabarito: ${q.correctOption}.`);
         this.onProgressChanged?.();
         this._render();
       });
@@ -612,6 +666,7 @@ export class DailyReviewOverlay {
         this.itemState = { revealed: true, answered: true, selectedLetter: letter, isCorrect: ok };
         this.completedCount += 1;
         if (ok) this.hitsCount += 1;
+        announcePolite(ok ? `Resposta ${letter} correta.` : `Resposta ${letter} incorreta. Gabarito: ${q.correctOption}.`);
         this.onProgressChanged?.();
         this._render();
       });
