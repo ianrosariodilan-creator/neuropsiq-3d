@@ -14,15 +14,25 @@ import { renderCircuitWatermarkHtml } from './circuitWatermark.js';
 import {
   iconActivity,
   iconArrowLeft,
+  iconCheck,
   iconChecklist,
   iconChevronLeft,
   iconChevronRight,
   iconClose,
   iconFlag,
   iconRotateCcw,
+  iconScissors,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
-import { announcePolite, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
+import {
+  announcePolite,
+  applyPostRenderFocus,
+  canUseRunnerArrowStep,
+  captureFocusedControlSelector,
+  shouldIgnoreGlobalShortcut,
+  wireOptionListKeyboard,
+  wireRovingFocusGroup,
+} from '../utils/a11y.js';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -67,7 +77,7 @@ export class ExamOverlay {
     this.resultsFilter = 'all';
 
     this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || document.querySelector('dialog:modal')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         if (this.is3dPeek) {
@@ -78,6 +88,20 @@ export class ExamOverlay {
         return;
       }
       if (this.mode !== 'runner' || this.is3dPeek || !this.session) return;
+      const key = (e.key || '').toLowerCase();
+
+      if (canUseRunnerArrowStep(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const s = this.session;
+        if (e.key === 'ArrowLeft' && s.currentIndex > 0) {
+          e.preventDefault();
+          this._goToQuestion(s.currentIndex - 1, { focusTarget: '#runner-question-heading' });
+        } else if (e.key === 'ArrowRight' && s.currentIndex < s.questions.length - 1) {
+          e.preventDefault();
+          this._goToQuestion(s.currentIndex + 1, { focusTarget: '#runner-question-heading' });
+        }
+        return;
+      }
+
       if (shouldIgnoreGlobalShortcut(e)) return;
 
       const s = this.session;
@@ -85,7 +109,6 @@ export class ExamOverlay {
       if (!q) return;
       const answers = this._getSessionAnswers();
       const isAnswered = Boolean(answers[q.id]);
-      const key = (e.key || '').toLowerCase();
 
       if (!isAnswered && (key === 'a' || key === 'b' || key === 'c' || key === 'd' || key === '1' || key === '2' || key === '3' || key === '4')) {
         const idxMap = { a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 };
@@ -93,8 +116,6 @@ export class ExamOverlay {
         if (opt) {
           e.preventDefault();
           this._selectAnswer(q, opt.letter);
-          const ok = opt.letter === q.correctOption;
-          announcePolite(ok ? `Resposta ${opt.letter} correta.` : `Resposta ${opt.letter} incorreta. Gabarito: ${q.correctOption}.`);
         }
       } else if (key === 'f') {
         e.preventDefault();
@@ -102,10 +123,17 @@ export class ExamOverlay {
         this.onProgressChanged?.();
         announcePolite(flagged ? 'Questão marcada para revisar.' : 'Marcação de revisão removida.');
         this._render({ preserveBodyScroll: true });
-      } else if (key === 'n' && isAnswered) {
+      } else if (key === 'p' && s.currentIndex > 0) {
         e.preventDefault();
-        if (s.currentIndex >= s.questions.length - 1) this._finishSession();
-        else this._goToQuestion(s.currentIndex + 1);
+        this._goToQuestion(s.currentIndex - 1, { focusTarget: '#runner-question-heading' });
+      } else if (key === 'n') {
+        if (s.currentIndex < s.questions.length - 1) {
+          e.preventDefault();
+          this._goToQuestion(s.currentIndex + 1, { focusTarget: '#runner-question-heading' });
+        } else if (isAnswered) {
+          e.preventDefault();
+          this._finishSession();
+        }
       }
     };
     document.addEventListener('keydown', this._onKeyDown);
@@ -272,7 +300,7 @@ export class ExamOverlay {
     };
     this.is3dPeek = false;
     this.mode = 'runner';
-    this._render();
+    this._render({ resetBodyScroll: true, focusTarget: '#runner-question-heading' });
   }
 
   _startDynamicSession({ type, title, subtitle, questions, sourceExamId = null }) {
@@ -291,38 +319,47 @@ export class ExamOverlay {
     };
     this.is3dPeek = false;
     this.mode = 'runner';
-    this._render();
+    this._render({ resetBodyScroll: true, focusTarget: '#runner-question-heading' });
   }
 
-  _goToQuestion(idx) {
+  _goToQuestion(idx, { focusTarget = '#runner-question-heading' } = {}) {
     if (!this.session) return;
     const clamped = Math.max(0, Math.min(this.session.questions.length - 1, idx));
     this.session.currentIndex = clamped;
     if (this.session.type === 'exam') {
       setExamCurrentIndex(this.session.id, clamped);
     }
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget });
+    announcePolite(`Questão ${clamped + 1} de ${this.session.questions.length}.`);
   }
 
-  _toggleEliminated(question, letter) {
+  _toggleEliminated(question, letter, focusTarget = null) {
     if (!this.session || !question) return;
     const answers = this._getSessionAnswers();
     if (answers[question.id]) return;
 
     const norm = String(letter).toUpperCase();
+    let nowElim = false;
     if (this.session.type === 'exam') {
       toggleExamEliminatedOption(this.session.id, question.id, norm);
+      const after = getExamAttempt(this.session.id).eliminated[question.id] || [];
+      nowElim = after.includes(norm);
     } else {
       const prev = this.session.eliminated[question.id] || [];
       const idx = prev.indexOf(norm);
       if (idx >= 0) {
         prev.splice(idx, 1);
+        nowElim = false;
       } else {
         prev.push(norm);
+        nowElim = true;
       }
       this.session.eliminated[question.id] = prev;
     }
-    this._render({ preserveBodyScroll: true });
+    announcePolite(
+      nowElim ? `Alternativa ${norm} descartada.` : `Alternativa ${norm} restaurada.`
+    );
+    this._render({ preserveBodyScroll: true, focusTarget });
   }
 
   _selectAnswer(question, letter) {
@@ -355,8 +392,13 @@ export class ExamOverlay {
     if (res.removedFromWrong) {
       this.session.removedFromWrongIds.add(question.id);
     }
+    announcePolite(
+      isCorrect
+        ? `Resposta ${norm} correta.`
+        : `Resposta ${norm} incorreta. Gabarito correto: alternativa ${question.correctOption}.`
+    );
     this.onProgressChanged?.();
-    this._render({ preserveBodyScroll: true });
+    this._render({ preserveBodyScroll: true, focusTarget: '#exam-feedback-banner' });
   }
 
   _finishSession() {
@@ -365,10 +407,17 @@ export class ExamOverlay {
       finalizeExamAttempt(this.session.id, this.session.questions);
       this.onProgressChanged?.();
     }
+    const answers = this._getSessionAnswers();
+    const total = (this.session.questions || []).length;
+    const correct = (this.session.questions || []).filter(
+      (item) => answers[item.id] === item.correctOption
+    ).length;
+    const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
     this.resultsFilter = 'all';
     this.mode = 'results';
     this.is3dPeek = false;
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget: '#exam-results-heading' });
+    announcePolite(`Resultado final: ${correct} de ${total} acertos (${pct}%).`);
   }
 
   _enter3dPeek(question) {
@@ -376,7 +425,7 @@ export class ExamOverlay {
     this.is3dPeek = true;
     this.rootEl.classList.add('is-3d-peek');
     this.rootEl.setAttribute('aria-modal', 'false');
-    this._render();
+    this._render({ focusTarget: '#btn-return-from-3d' });
     this.onViewIn3D?.(question);
   }
 
@@ -384,12 +433,13 @@ export class ExamOverlay {
     this.is3dPeek = false;
     this.rootEl.classList.remove('is-3d-peek');
     this.rootEl.setAttribute('aria-modal', 'true');
-    this._render();
+    this._render({ focusTarget: ['#btn-exam-peek-3d', '#runner-question-heading'] });
   }
 
-  _render({ resetBodyScroll = false, preserveBodyScroll = false } = {}) {
+  _render({ resetBodyScroll = false, preserveBodyScroll = false, focusTarget = null } = {}) {
     if (!this.isOpen) return;
 
+    const autoRestoreSelector = !focusTarget ? captureFocusedControlSelector(this.rootEl) : null;
     const prevScrollEl = this.rootEl.querySelector('.exam-scroll-body');
     const prevScrollTop = preserveBodyScroll && prevScrollEl ? prevScrollEl.scrollTop : 0;
 
@@ -398,7 +448,7 @@ export class ExamOverlay {
         ${renderCircuitWatermarkHtml({ variant: 'overlay' })}
         <div class="exam-modal-card">
           <div class="exam-modal-header">
-            <h2>${iconChecklist({ size: 17 })} Avaliações DSM-5-TR &amp; Circuitos</h2>
+            <h2 id="exam-hub-heading" tabindex="-1">${iconChecklist({ size: 17 })} Avaliações DSM-5-TR &amp; Circuitos</h2>
             <button type="button" id="btn-exam-close" class="mini-btn">${iconClose({ size: 13 })} Fechar</button>
           </div>
           <div class="exam-scroll-body">
@@ -411,11 +461,13 @@ export class ExamOverlay {
         e.stopPropagation();
         this.close();
       });
+      applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
       return;
     }
 
     if (this.is3dPeek && this.mode === 'runner' && this.session) {
       this._renderPeekBar();
+      applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
       return;
     }
 
@@ -440,6 +492,7 @@ export class ExamOverlay {
         nextScrollEl.scrollTop = prevScrollTop;
       }
     }
+    applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
   }
 
   _renderHub() {
@@ -464,6 +517,8 @@ export class ExamOverlay {
         (sp) => `
         <button
           type="button"
+          role="tab"
+          aria-selected="${this.scopeFilter === sp.id ? 'true' : 'false'}"
           class="exam-scope-pill ${this.scopeFilter === sp.id ? 'is-active' : ''}"
           data-scope-id="${sp.id}"
           ${sp.title ? `title="${escapeHtml(sp.title)}"` : ''}
@@ -495,6 +550,8 @@ export class ExamOverlay {
         return `
           <button
             type="button"
+            role="tab"
+            aria-selected="${this.trackFilter === td.id ? 'true' : 'false'}"
             class="exam-track-pill ${this.trackFilter === td.id ? 'is-active' : ''} ${
               count === 0 ? 'is-empty-scope' : ''
             }"
@@ -618,7 +675,7 @@ export class ExamOverlay {
 
             const resultBtnHtml =
               attempt.completed || answeredCount >= total
-                ? `<button type="button" class="mini-btn exam-view-res-btn" data-exam-id="${exam.id}">Ver Resultado</button>`
+                ? `<button type="button" class="mini-btn exam-view-res-btn" data-exam-id="${exam.id}" aria-label="Ver Resultado: ${escapeHtml(exam.title)}">Ver Resultado</button>`
                 : '';
 
             return `
@@ -633,7 +690,7 @@ export class ExamOverlay {
                   <span>Progresso: <strong>${answeredCount}/${total}</strong> questões</span>
                   <span>${pct}%</span>
                 </div>
-                <div class="exam-progress-bar">
+                <div class="exam-progress-bar" role="progressbar" aria-label="Progresso em ${escapeHtml(exam.title)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
                   <div class="exam-progress-fill" style="width:${pct}%"></div>
                 </div>
                 <div class="exam-card-actions">
@@ -642,6 +699,7 @@ export class ExamOverlay {
                     class="exam-primary-btn exam-start-btn"
                     data-exam-id="${exam.id}"
                     data-restart="${restartOnClick ? 'true' : 'false'}"
+                    aria-label="${escapeHtml(mainBtnLabel)}: ${escapeHtml(exam.title)}"
                   >${mainBtnLabel}</button>
                   ${resultBtnHtml}
                 </div>
@@ -672,7 +730,7 @@ export class ExamOverlay {
         <div class="exam-modal-header">
           <div>
             <div class="exam-modal-kicker">Avaliações Clínicas DSM-5-TR · Questões Objetivas</div>
-            <h2>${iconChecklist({ size: 17 })} Avaliações DSM-5-TR &amp; Circuitos</h2>
+            <h2 id="exam-hub-heading" tabindex="-1">${iconChecklist({ size: 17 })} Avaliações DSM-5-TR &amp; Circuitos</h2>
           </div>
           <button type="button" id="btn-exam-close" class="mini-btn">${iconClose({ size: 13 })} Voltar ao NeuroPsiq 3D</button>
         </div>
@@ -691,6 +749,17 @@ export class ExamOverlay {
       </div>
     `;
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-scope-bar'),
+      '.exam-scope-pill',
+      { focusgroupValue: 'tablist wrap' }
+    );
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-track-bar'),
+      '.exam-track-pill',
+      { focusgroupValue: 'tablist wrap' }
+    );
+
     this.rootEl.querySelector('#btn-exam-close')?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -699,7 +768,13 @@ export class ExamOverlay {
     this.rootEl.querySelectorAll('.exam-scope-pill[data-scope-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.scopeFilter = btn.dataset.scopeId;
-        this._renderHub();
+        const count = exams.filter(
+          (e) =>
+            (this.scopeFilter === 'all' || this._getExamChapterId(e) === this.scopeFilter) &&
+            (this.trackFilter === 'all' || e.track === this.trackFilter)
+        ).length;
+        this._render({ focusTarget: `.exam-scope-pill[data-scope-id="${this.scopeFilter}"]` });
+        announcePolite(`Filtro aplicado: ${btn.textContent?.trim()}. ${count} avaliação(ões) exibida(s).`);
       });
     });
 
@@ -715,7 +790,13 @@ export class ExamOverlay {
             this.scopeFilter = 'all';
           }
         }
-        this._renderHub();
+        const count = exams.filter(
+          (e) =>
+            (this.scopeFilter === 'all' || this._getExamChapterId(e) === this.scopeFilter) &&
+            (this.trackFilter === 'all' || e.track === this.trackFilter)
+        ).length;
+        this._render({ focusTarget: `.exam-track-pill[data-track-id="${nextTrack}"]` });
+        announcePolite(`Trilha selecionada: ${btn.textContent?.trim()}. ${count} avaliação(ões).`);
       });
     });
 
@@ -780,7 +861,7 @@ export class ExamOverlay {
         };
         this.resultsFilter = 'all';
         this.mode = 'results';
-        this._render({ resetBodyScroll: true });
+        this._render({ resetBodyScroll: true, focusTarget: '#exam-results-heading' });
       });
     });
   }
@@ -812,24 +893,36 @@ export class ExamOverlay {
       .map((item, qIdx) => {
         const ans = answers[item.id];
         let stateCls = 'is-pending';
+        let stateText = 'não respondida';
         if (ans) {
-          stateCls = ans === item.correctOption ? 'is-correct' : 'is-wrong';
+          if (ans === item.correctOption) {
+            stateCls = 'is-correct';
+            stateText = 'respondida correta';
+          } else {
+            stateCls = 'is-wrong';
+            stateText = 'respondida incorreta';
+          }
         }
-        const currCls = qIdx === idx ? 'is-current' : '';
-        const flagCls = isQuestionFlagged(item.id) ? 'is-flagged' : '';
+        const isCurrent = qIdx === idx;
+        const currCls = isCurrent ? 'is-current' : '';
+        const isFlagged = isQuestionFlagged(item.id);
+        const flagCls = isFlagged ? 'is-flagged' : '';
+        const dotLabel = `Questão ${qIdx + 1} de ${total}${isCurrent ? ', atual' : ''}, ${stateText}${isFlagged ? ', marcada para revisar' : ''}`;
         return `
           <button
             type="button"
             class="exam-nav-dot ${stateCls} ${currCls} ${flagCls}"
             data-q-idx="${qIdx}"
-            title="Questão ${qIdx + 1}"
+            ${isCurrent ? 'aria-current="step"' : ''}
+            aria-label="${escapeHtml(dotLabel)}"
+            title="${escapeHtml(dotLabel)}"
           >${qIdx + 1}</button>
         `;
       })
       .join('');
 
     const optionsHtml = (q.options || [])
-      .map((opt) => {
+      .map((opt, optIdx) => {
         const isElim = elimSet.has(opt.letter);
         const isChosen = answeredLetter === opt.letter;
         const isRightOpt = q.correctOption === opt.letter;
@@ -844,11 +937,21 @@ export class ExamOverlay {
           classes.push('is-selected');
         }
 
+        let optStateSuffix = '';
+        if (isAnswered) {
+          if (isRightOpt && isChosen) optStateSuffix = ' — Sua resposta, correta';
+          else if (isRightOpt) optStateSuffix = ' — Gabarito correto';
+          else if (isChosen) optStateSuffix = ' — Sua resposta, incorreta';
+        } else if (isElim) {
+          optStateSuffix = ' (descartada)';
+        }
+        const optAriaLabel = `Alternativa ${opt.letter}: ${opt.text}${optStateSuffix}`;
+
         const strikeTitle = isAnswered
-          ? 'Alternativa travada após resposta'
+          ? `Descarte bloqueado na alternativa ${opt.letter}`
           : isElim
-          ? 'Desfazer risco desta alternativa'
-          : 'Riscar / descartar alternativa (sem enviar resposta)';
+          ? `Restaurar alternativa ${opt.letter} (atalho X)`
+          : `Descartar alternativa ${opt.letter} (atalho X)`;
 
         return `
           <div class="${classes.join(' ')}">
@@ -856,20 +959,21 @@ export class ExamOverlay {
               type="button"
               class="exam-opt-btn"
               data-letter="${opt.letter}"
-              ${isAnswered ? 'disabled' : ''}
+              aria-label="${escapeHtml(optAriaLabel)}"
+              ${isAnswered ? 'aria-disabled="true"' : `aria-keyshortcuts="${opt.letter} ${optIdx + 1}"`}
             >
-              <span class="exam-opt-letter">${opt.letter}</span>
+              <span class="exam-opt-letter" aria-hidden="true">${opt.letter}</span>
               <span class="exam-opt-text">${escapeHtml(opt.text)}</span>
             </button>
             <button
               type="button"
               class="exam-opt-strike"
               data-strike-letter="${opt.letter}"
-              title="${strikeTitle}"
-              aria-label="${strikeTitle}"
+              title="${escapeHtml(strikeTitle)}"
+              aria-label="${escapeHtml(strikeTitle)}"
               aria-pressed="${isElim ? 'true' : 'false'}"
               ${isAnswered ? 'disabled' : ''}
-            >✂</button>
+            >${iconScissors({ size: 13 })}</button>
           </div>
         `;
       })
@@ -895,14 +999,14 @@ export class ExamOverlay {
 
     const removedTagHtml =
       isCorrect && s.removedFromWrongIds?.has(q.id)
-        ? '<span class="exam-removed-wrong-tag">✓ Removida do Caderno de Erros</span>'
+        ? `<span class="exam-removed-wrong-tag">${iconCheck({ size: 12 })} Removida do Caderno de Erros</span>`
         : '';
 
     const feedbackAndJustHtml = isAnswered
       ? `
-        <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status">
+        <div id="exam-feedback-banner" class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status" tabindex="-1">
           <div class="exam-feedback-status">
-            <strong>${isCorrect ? '✓ Resposta Correta' : `✕ Incorreta — Gabarito: ${q.correctOption}`}</strong>
+            <strong>${isCorrect ? `${iconCheck({ size: 14 })} Resposta Correta` : `${iconClose({ size: 14 })} Incorreta — Gabarito: ${q.correctOption}`}</strong>
             ${removedTagHtml}
           </div>
           ${view3dBtnHtml}
@@ -939,17 +1043,25 @@ export class ExamOverlay {
           </div>
         </div>
 
-        <div class="exam-nav-strip" role="navigation" aria-label="Navegação das Questões">
+        <div class="exam-nav-strip" role="toolbar" aria-label="Ir para questão">
           ${navDotsHtml}
         </div>
 
         <div class="exam-scroll-body exam-runner-body">
-          <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
+          <h3 id="runner-question-heading" class="visually-hidden" tabindex="-1" aria-describedby="exam-q-stem-box">Questão ${idx + 1} de ${total}</h3>
+          <div id="exam-q-stem-box" class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
           <div class="exam-opt-hint">
-            Dica: clique em <strong>✂</strong> à direita (ou botão direito) para riscar alternativas antes de responder.
+            Dica: use o ícone de tesoura à direita, clique direito ou a tecla <kbd>X</kbd> na alternativa focada para descartar antes de responder.
           </div>
-          <div class="exam-options-list">${optionsHtml}</div>
+          <div class="exam-options-list" role="group" aria-labelledby="runner-question-heading">${optionsHtml}</div>
           ${feedbackAndJustHtml}
+          <div class="exam-kbd-hint-strip" aria-label="Atalhos desta questão">
+            <span><kbd>A</kbd>–<kbd>D</kbd> responder</span>
+            <span><kbd>↑</kbd><kbd>↓</kbd> alternativas</span>
+            <span><kbd>X</kbd> descartar</span>
+            <span><kbd>F</kbd> marcar</span>
+            <span><kbd>←</kbd><kbd>→</kbd> questão</span>
+          </div>
         </div>
 
         <div class="exam-runner-footer">
@@ -966,6 +1078,20 @@ export class ExamOverlay {
       </div>
     `;
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-nav-strip'),
+      '.exam-nav-dot',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    wireOptionListKeyboard(this.rootEl.querySelector('.exam-options-list'), {
+      optionSelector: '.exam-opt-btn',
+      onEliminate: (letter) => {
+        if (!isAnswered) {
+          this._toggleEliminated(q, letter, `.exam-opt-btn[data-letter="${letter}"]`);
+        }
+      },
+    });
+
     this.rootEl.querySelector('#btn-exam-close')?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -975,30 +1101,33 @@ export class ExamOverlay {
       this.mode = 'hub';
       this.is3dPeek = false;
       this.session = null;
-      this._render({ resetBodyScroll: true });
+      this._render({ resetBodyScroll: true, focusTarget: '#exam-hub-heading' });
     });
 
     this.rootEl.querySelector('#btn-toggle-flag')?.addEventListener('click', () => {
-      toggleQuestionFlag(q.id);
+      const nowFlagged = toggleQuestionFlag(q.id);
       this.onProgressChanged?.();
-      this._render({ preserveBodyScroll: true });
+      announcePolite(nowFlagged ? 'Questão marcada para revisar.' : 'Marcação de revisão removida.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-toggle-flag' });
     });
 
     this.rootEl.querySelectorAll('.exam-nav-dot[data-q-idx]').forEach((dot) => {
       dot.addEventListener('click', () => {
-        this._goToQuestion(Number(dot.dataset.qIdx));
+        const nextIdx = Number(dot.dataset.qIdx);
+        this._goToQuestion(nextIdx, { focusTarget: `.exam-nav-dot[data-q-idx="${nextIdx}"]` });
       });
     });
 
     this.rootEl.querySelectorAll('.exam-opt-btn[data-letter]').forEach((btn) => {
       const letter = btn.dataset.letter;
       btn.addEventListener('click', () => {
+        if (isAnswered) return;
         this._selectAnswer(q, letter);
       });
       btn.addEventListener('contextmenu', (e) => {
         if (!isAnswered) {
           e.preventDefault();
-          this._toggleEliminated(q, letter);
+          this._toggleEliminated(q, letter, `.exam-opt-btn[data-letter="${letter}"]`);
         }
       });
     });
@@ -1007,7 +1136,8 @@ export class ExamOverlay {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this._toggleEliminated(q, btn.dataset.strikeLetter);
+        const letter = btn.dataset.strikeLetter;
+        this._toggleEliminated(q, letter, `.exam-opt-strike[data-strike-letter="${letter}"]`);
       });
     });
 
@@ -1056,7 +1186,7 @@ export class ExamOverlay {
         </div>
         <div class="exam-peek-actions">
           <button type="button" id="btn-return-from-3d" class="exam-primary-btn">
-            ↩ Voltar para a Questão ${s.currentIndex + 1}
+            ${iconArrowLeft({ size: 13 })} Voltar para a Questão ${s.currentIndex + 1}
           </button>
         </div>
       </div>
@@ -1147,7 +1277,7 @@ export class ExamOverlay {
         <div class="exam-modal-header">
           <div>
             <div class="exam-modal-kicker">Resultado Final</div>
-            <h2>${escapeHtml(s.title)}</h2>
+            <h2 id="exam-results-heading" tabindex="-1">${escapeHtml(s.title)}</h2>
           </div>
           <button type="button" id="btn-exam-close" class="mini-btn">${iconClose({ size: 13 })} Fechar</button>
         </div>
@@ -1181,14 +1311,14 @@ export class ExamOverlay {
             </button>
           </div>
 
-          <div class="exam-results-filter-bar" role="tablist">
-            <button type="button" class="exam-scope-pill ${this.resultsFilter === 'all' ? 'is-active' : ''}" data-res-filter="all">
+          <div class="exam-results-filter-bar" role="tablist" aria-label="Filtrar questões do resultado">
+            <button type="button" role="tab" aria-selected="${this.resultsFilter === 'all' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'all' ? 'is-active' : ''}" data-res-filter="all">
               Todas (${total})
             </button>
-            <button type="button" class="exam-scope-pill ${this.resultsFilter === 'wrong' ? 'is-active' : ''}" data-res-filter="wrong">
+            <button type="button" role="tab" aria-selected="${this.resultsFilter === 'wrong' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'wrong' ? 'is-active' : ''}" data-res-filter="wrong">
               Erradas (${wrongCount})
             </button>
-            <button type="button" class="exam-scope-pill ${this.resultsFilter === 'flagged' ? 'is-active' : ''}" data-res-filter="flagged">
+            <button type="button" role="tab" aria-selected="${this.resultsFilter === 'flagged' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'flagged' ? 'is-active' : ''}" data-res-filter="flagged">
               Marcadas para Revisar (${flaggedCount})
             </button>
           </div>
@@ -1198,6 +1328,12 @@ export class ExamOverlay {
       </div>
     `;
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-results-filter-bar'),
+      '[data-res-filter]',
+      { focusgroupValue: 'tablist wrap' }
+    );
+
     this.rootEl.querySelector('#btn-exam-close')?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1206,7 +1342,7 @@ export class ExamOverlay {
     this.rootEl.querySelector('#btn-results-back-hub')?.addEventListener('click', () => {
       this.mode = 'hub';
       this.session = null;
-      this._render({ resetBodyScroll: true });
+      this._render({ resetBodyScroll: true, focusTarget: '#exam-hub-heading' });
     });
 
     this.rootEl.querySelector('#btn-results-redo-wrong')?.addEventListener('click', () => {
@@ -1236,8 +1372,16 @@ export class ExamOverlay {
 
     this.rootEl.querySelectorAll('[data-res-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.resultsFilter = btn.dataset.resFilter;
-        this._renderResults();
+        const nextFilter = btn.dataset.resFilter;
+        this.resultsFilter = nextFilter;
+        const count = questions.filter((q) => {
+          const ans = answers[q.id] || null;
+          if (nextFilter === 'wrong') return Boolean(ans && ans !== q.correctOption);
+          if (nextFilter === 'flagged') return isQuestionFlagged(q.id);
+          return true;
+        }).length;
+        this._render({ preserveBodyScroll: true, focusTarget: `[data-res-filter="${nextFilter}"]` });
+        announcePolite(`Filtro aplicado: ${btn.textContent?.trim()}. ${count} questão(ões) listada(s).`);
       });
     });
 

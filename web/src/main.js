@@ -267,8 +267,9 @@ function mountAtlasApp({ user, onLogout }) {
   let currentDeviceProfile = initDeviceProfile(appShellEl);
   initLiveAnnouncer();
 
+  const skipLinksNavEl = document.querySelector('.skip-links-nav');
   const overlayFocus = createOverlayFocusController({
-    getBackgroundElements: () => [appShellEl],
+    getBackgroundElements: () => [skipLinksNavEl, appShellEl],
   });
 
   function isAnyNativeDialogOpen() {
@@ -400,9 +401,11 @@ function mountAtlasApp({ user, onLogout }) {
             <h3>Simulados, Flashcards &amp; Revisão</h3>
             <dl>
               <div><dt><kbd>A</kbd>–<kbd>D</kbd> ou <kbd>1</kbd>–<kbd>4</kbd></dt><dd>Selecionar alternativa em questões objetivas</dd></div>
-              <div><dt><kbd>R</kbd></dt><dd>Revelar resposta em flashcards ou resposta mental</dd></div>
+              <div><dt><kbd>↑</kbd> / <kbd>↓</kbd> e <kbd>X</kbd></dt><dd>Percorrer alternativas e descartar/riscar a alternativa focada</dd></div>
+              <div><dt><kbd>←</kbd> / <kbd>→</kbd> ou <kbd>P</kbd> / <kbd>N</kbd></dt><dd>Questão ou flashcard anterior e próximo</dd></div>
+              <div><dt><kbd>R</kbd> ou <kbd>Espaço</kbd></dt><dd>Revelar resposta em flashcards ou resposta mental</dd></div>
               <div><dt><kbd>1</kbd> / <kbd>2</kbd></dt><dd>Após revelar: marcar Dominei/Acertei (1) ou Revisar/Errei (2)</dd></div>
-              <div><dt><kbd>F</kbd> / <kbd>N</kbd></dt><dd>Marcar dúvida (F) ou ir para a próxima questão (N)</dd></div>
+              <div><dt><kbd>H</kbd> / <kbd>T</kbd> / <kbd>F</kbd></dt><dd>Dica clínica (H), mostrar/ocultar miras (T) e marcar revisão (F)</dd></div>
             </dl>
           </section>
         </div>

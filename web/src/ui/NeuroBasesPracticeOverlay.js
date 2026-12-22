@@ -25,10 +25,13 @@ import {
   iconArrowLeft,
   iconCheck,
   iconChecklist,
+  iconChevronLeft,
+  iconChevronRight,
   iconClose,
   iconFlag,
   iconLayers,
   iconRotateCcw,
+  iconScissors,
   iconSearch,
   iconShuffle,
   iconTargetReticle,
@@ -36,8 +39,14 @@ import {
 import { soundEngine } from '../utils/soundEngine.js';
 import {
   announcePolite,
+  applyPostRenderFocus,
+  canUseRunnerArrowStep,
+  captureFocusedControlSelector,
   describe2dSliceZone,
+  describeRasTopography,
   shouldIgnoreGlobalShortcut,
+  wireOptionListKeyboard,
+  wireRovingFocusGroup,
 } from '../utils/a11y.js';
 
 const PLANE_FALLBACK_META = {
@@ -157,24 +166,33 @@ export class NeuroBasesPracticeOverlay {
     this.fcPinFeedback = null;
 
     this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || document.querySelector('dialog:modal')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
         return;
       }
-      if (shouldIgnoreGlobalShortcut(e)) return;
       const key = (e.key || '').toLowerCase();
 
       if (this.activeTab === 'fc_identify') {
         const card = this._getActiveFlashcard();
         if (!card) return;
+        if (canUseRunnerArrowStep(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          if (e.key === 'ArrowLeft' && this.fcIndex > 0) this._advanceFlashcard(-1);
+          else if (e.key === 'ArrowRight') this._advanceFlashcard(1);
+          return;
+        }
+        if (shouldIgnoreGlobalShortcut(e)) return;
         if (!this.fcRevealed && (e.code === 'Space' || key === 'r')) {
           e.preventDefault();
           this.fcRevealed = true;
           const stName = this.slicesAtlas?.structures?.[card.abk]?.namePt || card.abk;
           announcePolite(`Estrutura revelada: ${stName}. Pressione 1 para Acertei ou 2 para Errei.`);
-          this._render({ preserveBodyScroll: true });
+          this._render({ preserveBodyScroll: true, focusTarget: '#bases-fc-answer-card' });
+        } else if (!this.fcRevealed && !this.fcHintShown && key === 'h') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-fc-hint')?.click();
         } else if (this.fcRevealed && (key === '1' || key === '2')) {
           e.preventDefault();
           const btnId = key === '1' ? '#btn-bases-fc-hit' : '#btn-bases-fc-miss';
@@ -182,6 +200,41 @@ export class NeuroBasesPracticeOverlay {
         } else if (key === 'f') {
           e.preventDefault();
           this.rootEl.querySelector('#btn-bases-fc-flag')?.click();
+        } else if (key === 'p' && this.fcIndex > 0) {
+          e.preventDefault();
+          this._advanceFlashcard(-1);
+        } else if (key === 'n') {
+          e.preventDefault();
+          this._advanceFlashcard(1);
+        }
+        return;
+      }
+
+      if (this.activeTab === 'fc_pinquiz') {
+        const card = this._getActiveFlashcard();
+        if (!card) return;
+        if (canUseRunnerArrowStep(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          if (e.key === 'ArrowLeft' && this.fcIndex > 0) this._advanceFlashcard(-1);
+          else if (e.key === 'ArrowRight') this._advanceFlashcard(1);
+          return;
+        }
+        if (shouldIgnoreGlobalShortcut(e)) return;
+        if (key === 't') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-toggle-pins')?.click();
+        } else if (key === 'r' && !this.fcRevealed) {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-pin-giveup')?.click();
+        } else if (key === 'f') {
+          e.preventDefault();
+          this.rootEl.querySelector('#btn-bases-fc-flag')?.click();
+        } else if (key === 'p' && this.fcIndex > 0) {
+          e.preventDefault();
+          this._advanceFlashcard(-1);
+        } else if (key === 'n') {
+          e.preventDefault();
+          this._advanceFlashcard(1);
         }
         return;
       }
@@ -190,10 +243,21 @@ export class NeuroBasesPracticeOverlay {
         const s = this.session;
         const q = s.questions?.[s.currentIndex];
         if (!q) return;
+        if (canUseRunnerArrowStep(e) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          if (e.key === 'ArrowLeft' && s.currentIndex > 0) {
+            e.preventDefault();
+            this._goToQuestion(s.currentIndex - 1, { focusTarget: '#runner-question-heading' });
+          } else if (e.key === 'ArrowRight' && s.currentIndex < s.questions.length - 1) {
+            e.preventDefault();
+            this._goToQuestion(s.currentIndex + 1, { focusTarget: '#runner-question-heading' });
+          }
+          return;
+        }
+        if (shouldIgnoreGlobalShortcut(e)) return;
         const isAnswered = Boolean(this._getSessionAnswers()[q.id]);
         if (q.type === 'mental') {
           const isRev = s.mentalRevealedIds?.has(q.id);
-          if (!isRev && !isAnswered && key === 'r') {
+          if (!isRev && !isAnswered && (key === 'r' || e.code === 'Space')) {
             e.preventDefault();
             this.rootEl.querySelector('#btn-bases-reveal-mental')?.click();
           } else if (isRev && !isAnswered && (key === '1' || key === '2')) {
@@ -202,21 +266,26 @@ export class NeuroBasesPracticeOverlay {
           }
         } else if (!isAnswered && (key === 'a' || key === 'b' || key === 'c' || key === 'd' || key === '1' || key === '2' || key === '3' || key === '4')) {
           const idxMap = { a: 0, b: 1, c: 2, d: 3, 1: 0, 2: 1, 3: 2, 4: 3 };
-          const opt = q.options?.[idxMap[key]];
-          if (opt) {
+          const optLetter = ['A', 'B', 'C', 'D'][idxMap[key]];
+          if (optLetter && q.options?.[optLetter]) {
             e.preventDefault();
-            const ok = opt.letter === q.correctOption;
-            this._recordAnswer(q, opt.letter, ok);
-            announcePolite(ok ? `Resposta ${opt.letter} correta.` : `Resposta ${opt.letter} incorreta. Gabarito: ${q.correctOption}.`);
+            this._recordAnswer(q, optLetter, optLetter === q.correctOption);
           }
         }
         if (key === 'f') {
           e.preventDefault();
           this.rootEl.querySelector('#btn-bases-flag-q')?.click();
-        } else if (key === 'n' && isAnswered) {
+        } else if (key === 'p' && s.currentIndex > 0) {
           e.preventDefault();
-          const btn = this.rootEl.querySelector('#btn-bases-next, #btn-bases-finish');
-          btn?.click();
+          this._goToQuestion(s.currentIndex - 1, { focusTarget: '#runner-question-heading' });
+        } else if (key === 'n') {
+          if (s.currentIndex < s.questions.length - 1) {
+            e.preventDefault();
+            this._goToQuestion(s.currentIndex + 1, { focusTarget: '#runner-question-heading' });
+          } else if (isAnswered) {
+            e.preventDefault();
+            this._finishSession();
+          }
         }
       }
     };
@@ -393,7 +462,7 @@ export class NeuroBasesPracticeOverlay {
     this.simMode = 'runner';
     this.sliceViewMode = 'photo';
     this._rollQuestionModality();
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget: '#runner-question-heading' });
   }
 
   _startSimuladao() {
@@ -432,10 +501,10 @@ export class NeuroBasesPracticeOverlay {
     this.simMode = 'runner';
     this.sliceViewMode = 'photo';
     this._rollQuestionModality();
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget: '#runner-question-heading' });
   }
 
-  _goToQuestion(idx) {
+  _goToQuestion(idx, { focusTarget = '#runner-question-heading' } = {}) {
     if (!this.session) return;
     const clamped = Math.max(0, Math.min(this.session.questions.length - 1, idx));
     this.session.currentIndex = clamped;
@@ -444,25 +513,37 @@ export class NeuroBasesPracticeOverlay {
     }
     this.sliceViewMode = 'photo';
     this._rollQuestionModality();
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget });
+    announcePolite(`Questão ${clamped + 1} de ${this.session.questions.length}.`);
   }
 
-  _toggleEliminated(question, letter) {
+  _toggleEliminated(question, letter, focusTarget = null) {
     if (!this.session || !question || question.type === 'mental') return;
     const answers = this._getSessionAnswers();
     if (answers[question.id]) return;
 
     const norm = String(letter).toUpperCase();
+    let nowElim = false;
     if (this.session.type === 'exam') {
       toggleBasesExamEliminatedOption(this.session.id, question.id, norm);
+      const after = getBasesExamAttempt(this.session.id).eliminated[question.id] || [];
+      nowElim = after.includes(norm);
     } else {
       const prev = this.session.eliminated[question.id] || [];
       const idx = prev.indexOf(norm);
-      if (idx >= 0) prev.splice(idx, 1);
-      else prev.push(norm);
+      if (idx >= 0) {
+        prev.splice(idx, 1);
+        nowElim = false;
+      } else {
+        prev.push(norm);
+        nowElim = true;
+      }
       this.session.eliminated[question.id] = prev;
     }
-    this._render({ preserveBodyScroll: true });
+    announcePolite(
+      nowElim ? `Alternativa ${norm} descartada.` : `Alternativa ${norm} restaurada.`
+    );
+    this._render({ preserveBodyScroll: true, focusTarget });
   }
 
   _recordAnswer(question, answerValue, isCorrect) {
@@ -493,8 +574,21 @@ export class NeuroBasesPracticeOverlay {
     if (res.removedFromWrong) {
       this.session.removedFromWrongIds.add(question.id);
     }
+    if (question.type === 'mental') {
+      announcePolite(
+        isCorrect
+          ? 'Autoavaliação registrada: Acertei na cabeça.'
+          : 'Autoavaliação registrada: Errei — enviada para o Caderno de Erros.'
+      );
+    } else {
+      announcePolite(
+        isCorrect
+          ? `Resposta ${norm} correta.`
+          : `Resposta ${norm} incorreta. Gabarito correto: alternativa ${question.correctOption}.`
+      );
+    }
     this.onProgressChanged?.();
-    this._render({ preserveBodyScroll: true });
+    this._render({ preserveBodyScroll: true, focusTarget: '#bases-feedback-banner' });
   }
 
   _finishSession() {
@@ -503,9 +597,14 @@ export class NeuroBasesPracticeOverlay {
       finalizeBasesExamAttempt(this.session.id, this.session.questions);
       this.onProgressChanged?.();
     }
+    const answers = this._getSessionAnswers();
+    const questions = this.session.questions || [];
+    const correct = questions.filter((q) => answers[q.id] && this._isQuestionCorrect(q, answers[q.id])).length;
+    const pct = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 0;
     this.resultsFilter = 'all';
     this.simMode = 'results';
-    this._render({ resetBodyScroll: true });
+    this._render({ resetBodyScroll: true, focusTarget: '#bases-results-heading' });
+    announcePolite(`Resultado final: ${correct} de ${questions.length} acertos (${pct}%).`);
   }
 
   // ---------------------------------------------------------------------------
@@ -621,7 +720,16 @@ export class NeuroBasesPracticeOverlay {
       this._buildFlashcardDeck(false);
     }
     this._resetCurrentFlashcardState();
-    this._render({ preserveBodyScroll: true });
+    this._render({ preserveBodyScroll: true, focusTarget: '#bases-fc-prompt-heading' });
+    const nextCard = this._getActiveFlashcard();
+    if (nextCard) {
+      const nextStName = this.slicesAtlas?.structures?.[nextCard.abk]?.namePt || '';
+      if (this.activeTab === 'fc_pinquiz' && nextStName) {
+        announcePolite(`Estrutura ${this.fcIndex + 1} de ${this.fcDeck.length}: localize ${nextStName}.`);
+      } else {
+        announcePolite(`Card ${this.fcIndex + 1} de ${this.fcDeck.length}.`);
+      }
+    }
   }
 
   _handlePinClick(clickedAbk, pinIdx) {
@@ -631,6 +739,7 @@ export class NeuroBasesPracticeOverlay {
     const clickedSt = this.slicesAtlas?.structures?.[clickedAbk];
     if (!clickedSt) return;
 
+    let focusTarget = `.bases-pin-dot[data-pin-abk="${clickedAbk}"][data-pin-idx="${pinIdx}"]:not([aria-hidden="true"])`;
     if (clickedAbk === card.abk) {
       soundEngine.playAnswerCorrect();
       if (!this.fcHadMiss) {
@@ -645,6 +754,7 @@ export class NeuroBasesPracticeOverlay {
         text: `Correto! ${clickedSt.namePt}${clickedSt.region ? ` (${clickedSt.region})` : ''}.`,
       };
       announcePolite(`Correto! ${clickedSt.namePt}.`);
+      focusTarget = '#bases-pin-feedback-box';
     } else {
       soundEngine.playAnswerWrong();
       if (!this.fcHadMiss) {
@@ -661,7 +771,7 @@ export class NeuroBasesPracticeOverlay {
       };
       announcePolite(`Incorreto. Esse alvo corresponde a ${clickedSt.namePt}. Tente outro alvo.`);
     }
-    this._render({ preserveBodyScroll: true });
+    this._render({ preserveBodyScroll: true, focusTarget });
   }
 
   // ---------------------------------------------------------------------------
@@ -734,13 +844,13 @@ export class NeuroBasesPracticeOverlay {
           }
         }
       }
-      if (pickedLeft) targetMarkers.push({ abk: targetAbk, ...this._projectRasToPlanePct(pickedLeft.rasMm, plane, planeMeta) });
-      if (pickedRight) targetMarkers.push({ abk: targetAbk, ...this._projectRasToPlanePct(pickedRight.rasMm, plane, planeMeta) });
+      if (pickedLeft) targetMarkers.push({ abk: targetAbk, rasMm: pickedLeft.rasMm, ...this._projectRasToPlanePct(pickedLeft.rasMm, plane, planeMeta) });
+      if (pickedRight) targetMarkers.push({ abk: targetAbk, rasMm: pickedRight.rasMm, ...this._projectRasToPlanePct(pickedRight.rasMm, plane, planeMeta) });
       if (targetMarkers.length === 0) {
-        targetMarkers.push({ abk: targetAbk, ...this._projectRasToPlanePct(refPt.rasMm, plane, planeMeta) });
+        targetMarkers.push({ abk: targetAbk, rasMm: refPt.rasMm, ...this._projectRasToPlanePct(refPt.rasMm, plane, planeMeta) });
       }
     } else {
-      targetMarkers.push({ abk: targetAbk, ...this._projectRasToPlanePct(refPt.rasMm, plane, planeMeta) });
+      targetMarkers.push({ abk: targetAbk, rasMm: refPt.rasMm, ...this._projectRasToPlanePct(refPt.rasMm, plane, planeMeta) });
     }
 
     const pinMarkers = [];
@@ -921,6 +1031,36 @@ export class NeuroBasesPracticeOverlay {
     })().catch(() => {});
   }
 
+  _describeArrowTargetForScreenReader({
+    plane = 'axial',
+    sl = null,
+    mp = null,
+    targetAbk = null,
+    revealed = false,
+    pinMode = false,
+    totalPins = 0,
+    coordKey = 'photoXPct',
+  }) {
+    if (pinMode) {
+      return `${totalPins} alvos interativos sobre o corte. Pressione Tab para entrar nos alvos e use as setas para percorrer.`;
+    }
+    if (!targetAbk) return '';
+    const isMp = plane === 'coronal' || plane === 'sagittal';
+    const pt = isMp ? mp?.targetMarkers?.[0] : sl?.markers?.[targetAbk]?.[0];
+    if (!pt) return '';
+    const xPct = isMp ? pt.xPct : (pt[coordKey] ?? pt.photoXPct);
+    const zone2d = describe2dSliceZone(xPct, pt.yPct, plane);
+    const rasDesc =
+      Array.isArray(pt.rasMm) && pt.rasMm.length === 3
+        ? describeRasTopography({ center: { x: pt.rasMm[0], y: pt.rasMm[1], z: pt.rasMm[2] } })
+        : '';
+    if (revealed) {
+      const revealedName = this.slicesAtlas?.structures?.[targetAbk]?.namePt || 'estrutura';
+      return `Seta indicando ${revealedName} em ${zone2d}.`;
+    }
+    return `Seta vermelha apontando para ${zone2d}${rasDesc ? ` (${rasDesc})` : ''}.`;
+  }
+
   _renderPinButtonHtml({
     code,
     idx,
@@ -931,6 +1071,7 @@ export class NeuroBasesPracticeOverlay {
     pinOrder = 1,
     totalPins = 1,
     plane = 'axial',
+    focusable = true,
   }) {
     const key = `${code}:${idx}`;
     let cls = 'bases-pin-dot';
@@ -946,7 +1087,8 @@ export class NeuroBasesPracticeOverlay {
     }
     const zoneDesc = describe2dSliceZone(xPct, yPct, plane);
     const ariaLabel = `Alvo ${pinOrder} de ${totalPins}, ${zoneDesc}${stateNote}`;
-    return `<button type="button" class="${cls}" data-pin-abk="${escapeHtml(code)}" data-pin-idx="${idx}" style="left:${xPct}%;top:${yPct}%" aria-label="${escapeHtml(ariaLabel)}">${iconTargetReticle({ size: 22, className: 'bases-reticle-svg' })}</button>`;
+    const hiddenAttrs = focusable ? '' : 'tabindex="-1" aria-hidden="true"';
+    return `<button type="button" class="${cls}" data-pin-abk="${escapeHtml(code)}" data-pin-idx="${idx}" style="left:${xPct}%;top:${yPct}%" aria-label="${escapeHtml(ariaLabel)}" ${hiddenAttrs}>${iconTargetReticle({ size: 22, className: 'bases-reticle-svg' })}</button>`;
   }
 
   _renderSlicePaneHtml({
@@ -976,25 +1118,25 @@ export class NeuroBasesPracticeOverlay {
     const planeSwitchHtml = allowPlaneSwitch
       ? `
         <div class="bases-slice-view-pills bases-slice-plane-pills" role="group" aria-label="Plano Anatômico">
-          <button type="button" class="bases-mini-seg ${plane === 'axial' ? 'is-active' : ''}" data-fc-plane="axial">Axial</button>
-          <button type="button" class="bases-mini-seg ${plane === 'coronal' ? 'is-active' : ''}" data-fc-plane="coronal">Coronal</button>
-          <button type="button" class="bases-mini-seg ${plane === 'sagittal' ? 'is-active' : ''}" data-fc-plane="sagittal">Sagital</button>
+          <button type="button" class="bases-mini-seg ${plane === 'axial' ? 'is-active' : ''}" data-fc-plane="axial" aria-pressed="${plane === 'axial' ? 'true' : 'false'}">Axial</button>
+          <button type="button" class="bases-mini-seg ${plane === 'coronal' ? 'is-active' : ''}" data-fc-plane="coronal" aria-pressed="${plane === 'coronal' ? 'true' : 'false'}">Coronal</button>
+          <button type="button" class="bases-mini-seg ${plane === 'sagittal' ? 'is-active' : ''}" data-fc-plane="sagittal" aria-pressed="${plane === 'sagittal' ? 'true' : 'false'}">Sagital</button>
         </div>`
       : '';
 
     const photoCaption = modality === 'opt3' ? 'Post-Mortem' : 'RM T1 (MNI152)';
     const viewSwitchHtml = `
-        <div class="bases-slice-view-pills" role="group" aria-label="Visualização do Corte">
-          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'photo' ? 'is-active' : ''}" data-sview="photo">Corte</button>
-          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'both' ? 'is-active' : ''}" data-sview="both">Corte + Atlas</button>
-          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'diagram' ? 'is-active' : ''}" data-sview="diagram">Atlas</button>
+        <div class="bases-slice-view-pills bases-slice-viewmode-pills" role="group" aria-label="Visualização do Corte">
+          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'photo' ? 'is-active' : ''}" data-sview="photo" aria-pressed="${this.sliceViewMode === 'photo' ? 'true' : 'false'}">Corte</button>
+          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'both' ? 'is-active' : ''}" data-sview="both" aria-pressed="${this.sliceViewMode === 'both' ? 'true' : 'false'}">Corte + Atlas</button>
+          <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'diagram' ? 'is-active' : ''}" data-sview="diagram" aria-pressed="${this.sliceViewMode === 'diagram' ? 'true' : 'false'}">Atlas</button>
         </div>`;
     const modControlsHtml = lockedBeforeReveal
       ? `<span class="bases-slice-mod-badge">${photoCaption}</span>${viewSwitchHtml}`
       : `
         <div class="bases-slice-view-pills bases-slice-mod-pills" role="group" aria-label="Modalidade da Imagem">
-          <button type="button" class="bases-mini-seg ${modality === 't1' ? 'is-active' : ''}" data-smod="t1">RM T1</button>
-          <button type="button" class="bases-mini-seg ${modality === 'opt3' ? 'is-active' : ''}" data-smod="opt3">Post-Mortem</button>
+          <button type="button" class="bases-mini-seg ${modality === 't1' ? 'is-active' : ''}" data-smod="t1" aria-pressed="${modality === 't1' ? 'true' : 'false'}">RM T1</button>
+          <button type="button" class="bases-mini-seg ${modality === 'opt3' ? 'is-active' : ''}" data-smod="opt3" aria-pressed="${modality === 'opt3' ? 'true' : 'false'}">Post-Mortem</button>
         </div>
         ${viewSwitchHtml}`;
 
@@ -1022,7 +1164,7 @@ export class NeuroBasesPracticeOverlay {
       const ratio = (w / h).toFixed(5);
       const stageStyle = `style="--slice-ratio:${ratio};aspect-ratio:${w} / ${h};"`;
 
-      const buildMpMarkers = () => {
+      const buildMpMarkers = (focusable = true) => {
         if (pinMode) {
           let html = '';
           const perAbkIdx = new Map();
@@ -1040,6 +1182,7 @@ export class NeuroBasesPracticeOverlay {
               pinOrder: pIdx + 1,
               totalPins: totalMpPins,
               plane,
+              focusable,
             });
           });
           if (revealed && targetAbk) {
@@ -1065,7 +1208,18 @@ export class NeuroBasesPracticeOverlay {
           .join('');
       };
 
-      const markersHtml = buildMpMarkers();
+      const mpSrDesc = this._describeArrowTargetForScreenReader({
+        plane,
+        mp,
+        targetAbk,
+        revealed,
+        pinMode,
+        totalPins: mp.pinMarkers.length,
+      });
+      const mpPhotoLabel = `${titleBadge} — ${photoCaption}. ${mpSrDesc}`;
+      const mpDiagramLabel = `${titleBadge} — Parcelação MNI152 (${plane === 'coronal' ? 'Coronal' : 'Sagital'}). ${mpSrDesc}`;
+      const primaryMarkersHtml = buildMpMarkers(true);
+      const secondaryMarkersHtml = showPhoto && showDiagram ? buildMpMarkers(false) : primaryMarkersHtml;
       panelsHtml = `
         ${
           showPhoto
@@ -1074,9 +1228,9 @@ export class NeuroBasesPracticeOverlay {
             <figcaption>${photoCaption}</figcaption>
             <div class="bases-slice-card-body">
               <div class="bases-slice-stage" ${stageStyle}>
-                <canvas class="bases-mri-plane-canvas" data-mri-canvas="photo"></canvas>
+                <canvas class="bases-mri-plane-canvas" data-mri-canvas="photo" role="img" aria-label="${escapeHtml(mpPhotoLabel)}"></canvas>
                 ${orientHtml}
-                <div class="bases-marker-layer">${markersHtml}</div>
+                <div class="bases-marker-layer" ${pinMode ? 'data-primary-pin-layer="true" role="toolbar" aria-label="Alvos sobre o corte"' : ''}>${primaryMarkersHtml}</div>
               </div>
             </div>
           </figure>`
@@ -1089,9 +1243,9 @@ export class NeuroBasesPracticeOverlay {
             <figcaption>Parcelação MNI152 (${plane === 'coronal' ? 'Coronal' : 'Sagital'})</figcaption>
             <div class="bases-slice-card-body">
               <div class="bases-slice-stage" ${stageStyle}>
-                <canvas class="bases-mri-plane-canvas" data-mri-canvas="diagram"></canvas>
+                <canvas class="bases-mri-plane-canvas" data-mri-canvas="diagram" role="img" aria-label="${escapeHtml(mpDiagramLabel)}"></canvas>
                 ${orientHtml}
-                <div class="bases-marker-layer">${markersHtml}</div>
+                <div class="bases-marker-layer" ${pinMode && !showPhoto ? 'data-primary-pin-layer="true" role="toolbar" aria-label="Alvos sobre o corte"' : ''}>${secondaryMarkersHtml}</div>
               </div>
             </div>
           </figure>`
@@ -1113,7 +1267,14 @@ export class NeuroBasesPracticeOverlay {
       const ratio = (w / h).toFixed(5);
       const stageStyle = `style="--slice-ratio:${ratio};aspect-ratio:${w} / ${h};"`;
 
-      const buildMarkersHtml = (coordKey) => {
+      let totalAxPins = 0;
+      if (pinMode) {
+        for (const pts of Object.values(sl.markers || {})) {
+          totalAxPins += pts.length;
+        }
+      }
+
+      const buildMarkersHtml = (coordKey, focusable = true) => {
         if (pinMode) {
           let html = '';
           const flatPins = [];
@@ -1122,7 +1283,6 @@ export class NeuroBasesPracticeOverlay {
               flatPins.push({ code, pt, idx });
             });
           }
-          const totalAxPins = flatPins.length;
           flatPins.forEach(({ code, pt, idx }, pIdx) => {
             html += this._renderPinButtonHtml({
               code,
@@ -1132,8 +1292,9 @@ export class NeuroBasesPracticeOverlay {
               revealed,
               targetAbk,
               pinOrder: pIdx + 1,
-              totalPins: totalAxPins,
+              totalPins: flatPins.length,
               plane: 'axial',
+              focusable,
             });
           });
           if (revealed && targetAbk && sl.markers?.[targetAbk]) {
@@ -1168,10 +1329,26 @@ export class NeuroBasesPracticeOverlay {
           ? resolveAsset(sl.postmortemOpt3 || `icbm_slices/slice_${sidPad}_postmortem_opt3.webp`)
           : resolveAsset(sl.photo);
       const diagramUrl = resolveAsset(sl.diagram);
-      const photoAlt =
-        modality === 't1'
-          ? `${escapeHtml(sl.label)} — RM T1 MNI152`
-          : `${escapeHtml(sl.label)} — Post-Mortem MNI152`;
+      const axSrDescPhoto = this._describeArrowTargetForScreenReader({
+        plane: 'axial',
+        sl,
+        targetAbk,
+        revealed,
+        pinMode,
+        totalPins: totalAxPins,
+        coordKey: 'photoXPct',
+      });
+      const axSrDescDiagram = this._describeArrowTargetForScreenReader({
+        plane: 'axial',
+        sl,
+        targetAbk,
+        revealed,
+        pinMode,
+        totalPins: totalAxPins,
+        coordKey: 'diagramXPct',
+      });
+      const photoAlt = `${sl.label} — ${modality === 't1' ? 'RM T1 MNI152' : 'Post-Mortem MNI152'}. ${axSrDescPhoto}`;
+      const diagramAlt = `${sl.label} — parcelação MNI152. ${axSrDescDiagram}`;
 
       panelsHtml = `
         ${
@@ -1181,8 +1358,8 @@ export class NeuroBasesPracticeOverlay {
             <figcaption>${photoCaption}</figcaption>
             <div class="bases-slice-card-body">
               <div class="bases-slice-stage" ${stageStyle}>
-                <img src="${photoUrl}" alt="${photoAlt}" />
-                <div class="bases-marker-layer">${buildMarkersHtml('photoXPct')}</div>
+                <img src="${photoUrl}" alt="${escapeHtml(photoAlt)}" />
+                <div class="bases-marker-layer" ${pinMode ? 'data-primary-pin-layer="true" role="toolbar" aria-label="Alvos sobre o corte"' : ''}>${buildMarkersHtml('photoXPct', true)}</div>
               </div>
             </div>
           </figure>`
@@ -1195,8 +1372,8 @@ export class NeuroBasesPracticeOverlay {
             <figcaption>Parcelação Neuroanatômica MNI152</figcaption>
             <div class="bases-slice-card-body">
               <div class="bases-slice-stage" ${stageStyle}>
-                <img src="${diagramUrl}" alt="${escapeHtml(sl.label)} — parcelação MNI152" />
-                <div class="bases-marker-layer">${buildMarkersHtml('diagramXPct')}</div>
+                <img src="${diagramUrl}" alt="${escapeHtml(diagramAlt)}" />
+                <div class="bases-marker-layer" ${pinMode && !showPhoto ? 'data-primary-pin-layer="true" role="toolbar" aria-label="Alvos sobre o corte"' : ''}>${buildMarkersHtml('diagramXPct', !(showPhoto && showDiagram))}</div>
               </div>
             </div>
           </figure>`
@@ -1218,8 +1395,8 @@ export class NeuroBasesPracticeOverlay {
           ${modControlsHtml}
           <div class="bases-slice-extra-btns">
             ${togglePinsBtnHtml}
-            <button type="button" class="bases-mini-seg ${this.bilateral ? 'is-active' : ''}" id="btn-bases-bilateral" title="Mostrar nos dois hemisférios">E/D</button>
-            <button type="button" class="bases-mini-seg ${this.sliceZoom ? 'is-active' : ''}" id="btn-bases-zoom">${iconSearch({ size: 11 })} ${this.sliceZoom ? '100%' : 'Ampliar'}</button>
+            <button type="button" class="bases-mini-seg ${this.bilateral ? 'is-active' : ''}" id="btn-bases-bilateral" aria-pressed="${this.bilateral ? 'true' : 'false'}" title="Mostrar nos dois hemisférios">E/D</button>
+            <button type="button" class="bases-mini-seg ${this.sliceZoom ? 'is-active' : ''}" id="btn-bases-zoom" aria-pressed="${this.sliceZoom ? 'true' : 'false'}">${iconSearch({ size: 11 })} ${this.sliceZoom ? '100%' : 'Ampliar'}</button>
           </div>
         </div>
 
@@ -1237,6 +1414,30 @@ export class NeuroBasesPracticeOverlay {
   }
 
   _bindSlicePaneEvents() {
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-slice-plane-pills'),
+      '[data-fc-plane]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-slice-mod-pills'),
+      '[data-smod]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-slice-viewmode-pills'),
+      '[data-sview]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    const primaryPinLayer = this.rootEl.querySelector('[data-primary-pin-layer="true"]');
+    if (primaryPinLayer) {
+      wireRovingFocusGroup(
+        primaryPinLayer,
+        '.bases-pin-dot:not([aria-hidden="true"])',
+        { focusgroupValue: 'toolbar wrap' }
+      );
+    }
+
     this.rootEl.querySelectorAll('.bases-mini-seg[data-fc-plane]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const nextPlane = btn.dataset.fcPlane;
@@ -1244,32 +1445,38 @@ export class NeuroBasesPracticeOverlay {
         this.fcPlane = nextPlane;
         this.fcWrongPinKeys = new Set();
         this.fcPinFeedback = null;
-        this._render({ preserveBodyScroll: true });
+        this._render({ preserveBodyScroll: true, focusTarget: `[data-fc-plane="${nextPlane}"]` });
+        announcePolite(`Plano alterado para ${btn.textContent?.trim()}.`);
       });
     });
     this.rootEl.querySelectorAll('.bases-mini-seg[data-smod]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.slicePhotoModality = btn.dataset.smod;
-        this._render({ preserveBodyScroll: true });
+        this._render({ preserveBodyScroll: true, focusTarget: `[data-smod="${this.slicePhotoModality}"]` });
+        announcePolite(`Modalidade alterada para ${btn.textContent?.trim()}.`);
       });
     });
     this.rootEl.querySelectorAll('.bases-mini-seg[data-sview]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.sliceViewMode = btn.dataset.sview;
-        this._render({ preserveBodyScroll: true });
+        this._render({ preserveBodyScroll: true, focusTarget: `[data-sview="${this.sliceViewMode}"]` });
+        announcePolite(`Visualização alterada para ${btn.textContent?.trim()}.`);
       });
     });
     this.rootEl.querySelector('#btn-bases-toggle-pins')?.addEventListener('click', () => {
       this.fcShowPinTargets = !this.fcShowPinTargets;
-      this._render({ preserveBodyScroll: true });
+      announcePolite(this.fcShowPinTargets ? 'Miras visíveis sobre o corte.' : 'Miras ocultadas.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-bases-toggle-pins' });
     });
     this.rootEl.querySelector('#btn-bases-bilateral')?.addEventListener('click', () => {
       this.bilateral = !this.bilateral;
-      this._render({ preserveBodyScroll: true });
+      announcePolite(this.bilateral ? 'Exibição bilateral ativada.' : 'Exibição unilateral ativada.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-bases-bilateral' });
     });
     this.rootEl.querySelector('#btn-bases-zoom')?.addEventListener('click', () => {
       this.sliceZoom = !this.sliceZoom;
-      this._render({ preserveBodyScroll: true });
+      announcePolite(this.sliceZoom ? 'Corte ampliado.' : 'Zoom do corte restaurado.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-bases-zoom' });
     });
     this.rootEl.querySelectorAll('.bases-pin-dot[data-pin-abk]').forEach((pin) => {
       pin.addEventListener('click', (e) => {
@@ -1305,7 +1512,7 @@ export class NeuroBasesPracticeOverlay {
         <div class="exam-modal-header">
           <div>
             <div class="exam-modal-kicker">Bases Neuroanatômicas · ${escapeHtml(modeLabelMap[this.activeTab] || 'Prática Seccional')}</div>
-            <h2>${iconLayers({ size: 17 })} Prática Seccional &amp; Flashcards</h2>
+            <h2 id="bases-view-heading" tabindex="-1">${iconLayers({ size: 17 })} Prática Seccional &amp; Flashcards</h2>
           </div>
           <div class="bases-header-actions">
             ${
@@ -1331,7 +1538,7 @@ export class NeuroBasesPracticeOverlay {
       this.activeTab = 'launcher';
       this.session = null;
       this.sliceViewMode = 'photo';
-      this._render({ resetBodyScroll: true });
+      this._render({ resetBodyScroll: true, focusTarget: '#bases-view-heading' });
     });
   }
 
@@ -1402,14 +1609,18 @@ export class NeuroBasesPracticeOverlay {
         } else {
           this._buildFlashcardDeck(false);
         }
-        this._render({ resetBodyScroll: true });
+        this._render({
+          resetBodyScroll: true,
+          focusTarget: nextTab === 'simulados' ? '#bases-view-heading' : '#bases-fc-prompt-heading',
+        });
       });
     });
   }
 
-  _render({ resetBodyScroll = false, preserveBodyScroll = false } = {}) {
+  _render({ resetBodyScroll = false, preserveBodyScroll = false, focusTarget = null } = {}) {
     if (!this.isOpen) return;
 
+    const autoRestoreSelector = !focusTarget ? captureFocusedControlSelector(this.rootEl) : null;
     const prevQuestionPane = this.rootEl.querySelector('.bases-question-pane');
     const prevScrollEl = prevQuestionPane || this.rootEl.querySelector('.exam-scroll-body');
     const prevScrollTop = preserveBodyScroll && prevScrollEl ? prevScrollEl.scrollTop : 0;
@@ -1418,6 +1629,7 @@ export class NeuroBasesPracticeOverlay {
       this._renderHeaderShell(
         '<div class="exam-scroll-body"><p class="empty-msg">Carregando banco de Neurobiologia & Circuitos (RM MNI152)...</p></div>'
       );
+      applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
       return;
     }
 
@@ -1442,6 +1654,7 @@ export class NeuroBasesPracticeOverlay {
       if (resetBodyScroll) nextScrollEl.scrollTop = 0;
       else if (preserveBodyScroll) nextScrollEl.scrollTop = prevScrollTop;
     }
+    applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
   }
 
   // ---------------------------------------------------------------------------
@@ -1464,6 +1677,8 @@ export class NeuroBasesPracticeOverlay {
         (sp) => `
         <button
           type="button"
+          role="tab"
+          aria-selected="${this.scopeFilter === sp.id ? 'true' : 'false'}"
           class="exam-scope-pill ${this.scopeFilter === sp.id ? 'is-active' : ''}"
           data-mscope-id="${sp.id}"
           ${sp.title ? `title="${escapeHtml(sp.title)}"` : ''}
@@ -1579,7 +1794,7 @@ export class NeuroBasesPracticeOverlay {
 
         const resultBtnHtml =
           attempt.completed || answeredCount >= total
-            ? `<button type="button" class="mini-btn bases-view-res-btn" data-mrot-id="${rot.id}">Ver Resultado</button>`
+            ? `<button type="button" class="mini-btn bases-view-res-btn" data-mrot-id="${rot.id}" aria-label="Ver Resultado: ${escapeHtml(rot.shortTitle || rot.title)}">Ver Resultado</button>`
             : '';
 
         return `
@@ -1594,7 +1809,7 @@ export class NeuroBasesPracticeOverlay {
               <span>Progresso: <strong>${answeredCount}/${total}</strong> questões</span>
               <span>${pct}%</span>
             </div>
-            <div class="exam-progress-bar">
+            <div class="exam-progress-bar" role="progressbar" aria-label="Progresso em ${escapeHtml(rot.shortTitle || rot.title)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
               <div class="exam-progress-fill" style="width:${pct}%"></div>
             </div>
             <div class="exam-card-actions">
@@ -1603,6 +1818,7 @@ export class NeuroBasesPracticeOverlay {
                 class="exam-primary-btn bases-start-rot-btn"
                 data-mrot-id="${rot.id}"
                 data-restart="${restart ? 'true' : 'false'}"
+                aria-label="${escapeHtml(mainBtnLabel)}: ${escapeHtml(rot.shortTitle || rot.title)}"
               >${mainBtnLabel}</button>
               ${resultBtnHtml}
             </div>
@@ -1628,10 +1844,18 @@ export class NeuroBasesPracticeOverlay {
       </div>
     `);
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-scope-bar'),
+      '.exam-scope-pill',
+      { focusgroupValue: 'tablist wrap' }
+    );
+
     this.rootEl.querySelectorAll('.exam-scope-pill[data-mscope-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.scopeFilter = btn.dataset.mscopeId;
-        this._renderSimHub();
+        const count = this.scopeFilter === 'all' ? axes.length : 1;
+        this._render({ focusTarget: `.exam-scope-pill[data-mscope-id="${this.scopeFilter}"]` });
+        announcePolite(`Eixo selecionado: ${btn.textContent?.trim()}. ${count} simulado(s).`);
       });
     });
 
@@ -1698,7 +1922,7 @@ export class NeuroBasesPracticeOverlay {
         };
         this.resultsFilter = 'all';
         this.simMode = 'results';
-        this._render({ resetBodyScroll: true });
+        this._render({ resetBodyScroll: true, focusTarget: '#bases-results-heading' });
       });
     });
   }
@@ -1745,18 +1969,31 @@ export class NeuroBasesPracticeOverlay {
       .map((item, qIdx) => {
         const itemAns = answers[item.id];
         let stateCls = 'is-pending';
+        let stateText = 'não respondida';
         if (itemAns) {
-          stateCls = this._isQuestionCorrect(item, itemAns) ? 'is-correct' : 'is-wrong';
+          if (this._isQuestionCorrect(item, itemAns)) {
+            stateCls = 'is-correct';
+            stateText = 'respondida correta';
+          } else {
+            stateCls = 'is-wrong';
+            stateText = 'respondida incorreta';
+          }
         }
-        const currCls = qIdx === idx ? 'is-current' : '';
-        const flagCls = isBasesQuestionFlagged(item.id) ? 'is-flagged' : '';
+        const isCurrent = qIdx === idx;
+        const currCls = isCurrent ? 'is-current' : '';
+        const isFlagged = isBasesQuestionFlagged(item.id);
+        const flagCls = isFlagged ? 'is-flagged' : '';
         const mentalCls = item.type === 'mental' ? 'is-mental-dot' : '';
+        const typeText = item.type === 'mental' ? 'resposta mental' : 'objetiva';
+        const dotLabel = `Questão ${qIdx + 1} de ${total} (${typeText})${isCurrent ? ', atual' : ''}, ${stateText}${isFlagged ? ', marcada para revisar' : ''}`;
         return `
           <button
             type="button"
             class="exam-nav-dot ${stateCls} ${currCls} ${flagCls} ${mentalCls}"
             data-mq-idx="${qIdx}"
-            title="Questão ${qIdx + 1}${item.type === 'mental' ? ' (Resposta Mental)' : ''}"
+            ${isCurrent ? 'aria-current="step"' : ''}
+            aria-label="${escapeHtml(dotLabel)}"
+            title="${escapeHtml(dotLabel)}"
           >${qIdx + 1}</button>
         `;
       })
@@ -1764,13 +2001,13 @@ export class NeuroBasesPracticeOverlay {
 
     const removedTagHtml =
       isCorrect && s.removedFromWrongIds?.has(q.id)
-        ? '<span class="exam-removed-wrong-tag">✓ Removida do Caderno de Erros</span>'
+        ? `<span class="exam-removed-wrong-tag">${iconCheck({ size: 12 })} Removida do Caderno de Erros</span>`
         : '';
 
     let interactionHtml = '';
     if (!isMental) {
       const optionsHtml = ['A', 'B', 'C', 'D']
-        .map((letter) => {
+        .map((letter, optIdx) => {
           const optText = q.options?.[letter] || '';
           const isElim = elimSet.has(letter);
           const isChosen = ans === letter;
@@ -1784,11 +2021,21 @@ export class NeuroBasesPracticeOverlay {
             else if (isChosen) classes.push('is-wrong-choice');
           }
 
+          let optStateSuffix = '';
+          if (isAnswered) {
+            if (isRightOpt && isChosen) optStateSuffix = ' — Sua resposta, correta';
+            else if (isRightOpt) optStateSuffix = ' — Gabarito correto';
+            else if (isChosen) optStateSuffix = ' — Sua resposta, incorreta';
+          } else if (isElim) {
+            optStateSuffix = ' (descartada)';
+          }
+          const optAriaLabel = `Alternativa ${letter}: ${optText}${optStateSuffix}`;
+
           const strikeTitle = isAnswered
-            ? 'Alternativa travada após resposta'
+            ? `Descarte bloqueado na alternativa ${letter}`
             : isElim
-            ? 'Desfazer risco desta alternativa'
-            : 'Riscar / descartar alternativa (sem enviar resposta)';
+            ? `Restaurar alternativa ${letter} (atalho X)`
+            : `Descartar alternativa ${letter} (atalho X)`;
 
           return `
             <div class="${classes.join(' ')}">
@@ -1796,20 +2043,21 @@ export class NeuroBasesPracticeOverlay {
                 type="button"
                 class="exam-opt-btn"
                 data-mletter="${letter}"
-                ${isAnswered ? 'disabled' : ''}
+                aria-label="${escapeHtml(optAriaLabel)}"
+                ${isAnswered ? 'aria-disabled="true"' : `aria-keyshortcuts="${letter} ${optIdx + 1}"`}
               >
-                <span class="exam-opt-letter">${letter}</span>
+                <span class="exam-opt-letter" aria-hidden="true">${letter}</span>
                 <span class="exam-opt-text">${escapeHtml(optText)}</span>
               </button>
               <button
                 type="button"
                 class="exam-opt-strike"
                 data-mstrike="${letter}"
-                title="${strikeTitle}"
-                aria-label="${strikeTitle}"
+                title="${escapeHtml(strikeTitle)}"
+                aria-label="${escapeHtml(strikeTitle)}"
                 aria-pressed="${isElim ? 'true' : 'false'}"
                 ${isAnswered ? 'disabled' : ''}
-              >✂</button>
+              >${iconScissors({ size: 13 })}</button>
             </div>
           `;
         })
@@ -1817,9 +2065,9 @@ export class NeuroBasesPracticeOverlay {
 
       const feedbackHtml = isAnswered
         ? `
-          <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status">
+          <div id="bases-feedback-banner" class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status" tabindex="-1">
             <div class="exam-feedback-status">
-              <strong>${isCorrect ? '✓ Resposta Correta' : `✕ Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
+              <strong>${isCorrect ? `${iconCheck({ size: 14 })} Resposta Correta` : `${iconClose({ size: 14 })} Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
               ${removedTagHtml}
             </div>
           </div>
@@ -1832,10 +2080,17 @@ export class NeuroBasesPracticeOverlay {
 
       interactionHtml = `
         <div class="exam-opt-hint">
-          Dica: clique em <strong>✂</strong> à direita (ou botão direito) para riscar alternativas antes de responder. Clique direto na alternativa para responder.
+          Dica: use o ícone de tesoura à direita, clique direito ou a tecla <kbd>X</kbd> na alternativa focada para descartar antes de responder.
         </div>
-        <div class="exam-options-list">${optionsHtml}</div>
+        <div class="exam-options-list" role="group" aria-labelledby="runner-question-heading">${optionsHtml}</div>
         ${feedbackHtml}
+        <div class="exam-kbd-hint-strip" aria-label="Atalhos desta questão">
+          <span><kbd>A</kbd>–<kbd>D</kbd> responder</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> alternativas</span>
+          <span><kbd>X</kbd> descartar</span>
+          <span><kbd>F</kbd> marcar</span>
+          <span><kbd>←</kbd><kbd>→</kbd> questão</span>
+        </div>
       `;
     } else {
       const revealBtnHtml = !mentalRevealed
@@ -1848,7 +2103,7 @@ export class NeuroBasesPracticeOverlay {
 
       const mirrorHtml = mentalRevealed
         ? `
-          <div class="bases-mental-answer-box">
+          <div id="bases-mental-answer-box" class="bases-mental-answer-box" tabindex="-1">
             <div class="exam-just-heading">Espelho de Resposta</div>
             <div class="exam-just-body">${formatParagraphsHtml(q.mentalAnswer)}</div>
           </div>
@@ -1861,17 +2116,17 @@ export class NeuroBasesPracticeOverlay {
               ? `
                 <div class="bases-selfgrade-row">
                   <button type="button" id="btn-bases-mental-miss" class="exam-primary-btn is-danger">
-                    ✕ Errei (enviar p/ Caderno de Erros)
+                    ${iconClose({ size: 13 })} Errei (enviar p/ Caderno de Erros)
                   </button>
                   <button type="button" id="btn-bases-mental-hit" class="exam-primary-btn is-success">
-                    ✓ Acertei na cabeça
+                    ${iconCheck({ size: 13 })} Acertei na cabeça
                   </button>
                 </div>
               `
               : `
-                <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status">
+                <div id="bases-feedback-banner" class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status" tabindex="-1">
                   <div class="exam-feedback-status">
-                    <strong>${isCorrect ? '✓ Autoavaliação: Acertei na cabeça' : '✕ Autoavaliação: Errei — enviada para o Caderno de Erros'}</strong>
+                    <strong>${isCorrect ? `${iconCheck({ size: 14 })} Autoavaliação: Acertei na cabeça` : `${iconClose({ size: 14 })} Autoavaliação: Errei — enviada para o Caderno de Erros`}</strong>
                     ${removedTagHtml}
                   </div>
                 </div>
@@ -1886,6 +2141,13 @@ export class NeuroBasesPracticeOverlay {
         </div>
         ${revealBtnHtml}
         ${mirrorHtml}
+        <div class="exam-kbd-hint-strip" aria-label="Atalhos desta questão">
+          <span><kbd>R</kbd>/<kbd>Espaço</kbd> revelar</span>
+          <span><kbd>1</kbd> acertei</span>
+          <span><kbd>2</kbd> errei</span>
+          <span><kbd>F</kbd> marcar</span>
+          <span><kbd>←</kbd><kbd>→</kbd> questão</span>
+        </div>
       `;
     }
 
@@ -1896,7 +2158,7 @@ export class NeuroBasesPracticeOverlay {
       `
         <div class="bases-runner-subbar">
           <div class="exam-runner-head-left">
-            <button type="button" id="btn-bases-back-hub" class="mini-btn">← Voltar às Provas</button>
+            <button type="button" id="btn-bases-back-hub" class="mini-btn">${iconArrowLeft({ size: 13 })} Voltar às Provas</button>
             <div class="exam-runner-title-wrap">
               <div class="exam-modal-kicker">${escapeHtml(rotMeta || s.subtitle)}</div>
               <h3>${escapeHtml(s.title)}</h3>
@@ -1914,22 +2176,25 @@ export class NeuroBasesPracticeOverlay {
           </div>
         </div>
 
-        <div class="exam-nav-strip" role="navigation" aria-label="Navegação das Questões">
+        <div class="exam-nav-strip" role="toolbar" aria-label="Ir para questão">
           ${navDotsHtml}
         </div>
 
         <div class="bases-split-body">
           ${slicePaneHtml}
           <div class="bases-question-pane">
-            <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
-            <div class="bases-q-command">${escapeHtml(q.command)}</div>
+            <h4 id="runner-question-heading" class="visually-hidden" tabindex="-1" aria-describedby="bases-q-stem-wrap">Questão ${idx + 1} de ${total}</h4>
+            <div id="bases-q-stem-wrap">
+              <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
+              <div class="bases-q-command">${escapeHtml(q.command)}</div>
+            </div>
             ${interactionHtml}
           </div>
         </div>
 
         <div class="exam-runner-footer">
           <button type="button" id="btn-bases-prev" class="mini-btn" ${idx === 0 ? 'disabled' : ''}>
-            ◀ Anterior
+            ${iconChevronLeft({ size: 13 })} Anterior
           </button>
           <span class="exam-answered-count">Respondidas: <strong>${answeredTotal}</strong> de ${total}</span>
           <div class="bases-footer-right">
@@ -1941,7 +2206,7 @@ export class NeuroBasesPracticeOverlay {
             ${
               isLast
                 ? '<button type="button" id="btn-bases-finish" class="exam-primary-btn">Finalizar e Ver Resultado</button>'
-                : '<button type="button" id="btn-bases-next" class="exam-primary-btn">Próxima ▶</button>'
+                : `<button type="button" id="btn-bases-next" class="exam-primary-btn">Próxima ${iconChevronRight({ size: 13 })}</button>`
             }
           </div>
         </div>
@@ -1950,34 +2215,50 @@ export class NeuroBasesPracticeOverlay {
     );
 
     this._bindSlicePaneEvents();
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-nav-strip'),
+      '.exam-nav-dot',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    wireOptionListKeyboard(this.rootEl.querySelector('.exam-options-list'), {
+      optionSelector: '.exam-opt-btn',
+      onEliminate: (letter) => {
+        if (!isAnswered && !isMental) {
+          this._toggleEliminated(q, letter, `.exam-opt-btn[data-mletter="${letter}"]`);
+        }
+      },
+    });
 
     this.rootEl.querySelector('#btn-bases-back-hub')?.addEventListener('click', () => {
       this.simMode = 'hub';
       this.session = null;
-      this._render({ resetBodyScroll: true });
+      this._render({ resetBodyScroll: true, focusTarget: '#bases-view-heading' });
     });
 
     this.rootEl.querySelector('#btn-bases-flag-q')?.addEventListener('click', () => {
-      toggleBasesQuestionFlag(q.id);
+      const nowFlagged = toggleBasesQuestionFlag(q.id);
       this.onProgressChanged?.();
-      this._render({ preserveBodyScroll: true });
+      announcePolite(nowFlagged ? 'Questão marcada para revisar.' : 'Marcação de revisão removida.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-bases-flag-q' });
     });
 
     this.rootEl.querySelectorAll('.exam-nav-dot[data-mq-idx]').forEach((dot) => {
       dot.addEventListener('click', () => {
-        this._goToQuestion(Number(dot.dataset.mqIdx));
+        const nextIdx = Number(dot.dataset.mqIdx);
+        this._goToQuestion(nextIdx, { focusTarget: `.exam-nav-dot[data-mq-idx="${nextIdx}"]` });
       });
     });
 
     this.rootEl.querySelectorAll('.exam-opt-btn[data-mletter]').forEach((btn) => {
       const letter = btn.dataset.mletter;
       btn.addEventListener('click', () => {
+        if (isAnswered) return;
         this._recordAnswer(q, letter, letter === q.correctOption);
       });
       btn.addEventListener('contextmenu', (e) => {
         if (!isAnswered) {
           e.preventDefault();
-          this._toggleEliminated(q, letter);
+          this._toggleEliminated(q, letter, `.exam-opt-btn[data-mletter="${letter}"]`);
         }
       });
     });
@@ -1986,13 +2267,15 @@ export class NeuroBasesPracticeOverlay {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this._toggleEliminated(q, btn.dataset.mstrike);
+        const letter = btn.dataset.mstrike;
+        this._toggleEliminated(q, letter, `.exam-opt-strike[data-mstrike="${letter}"]`);
       });
     });
 
     this.rootEl.querySelector('#btn-bases-reveal-mental')?.addEventListener('click', () => {
       s.mentalRevealedIds.add(q.id);
-      this._render({ preserveBodyScroll: true });
+      announcePolite('Espelho de resposta revelado. Pressione 1 para Acertei ou 2 para Errei.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#bases-mental-answer-box' });
     });
 
     this.rootEl.querySelector('#btn-bases-mental-hit')?.addEventListener('click', () => {
@@ -2100,7 +2383,7 @@ export class NeuroBasesPracticeOverlay {
     this._renderHeaderShell(`
       <div class="exam-scroll-body">
         <div class="exam-results-summary">
-          <div class="exam-score-hero ${pct >= 70 ? 'is-good' : pct >= 50 ? 'is-mid' : 'is-low'}">
+          <div id="bases-results-heading" class="exam-score-hero ${pct >= 70 ? 'is-good' : pct >= 50 ? 'is-mid' : 'is-low'}" tabindex="-1">
             <strong>${correctCount}/${total}</strong>
             <span>${pct}% de acerto · ${escapeHtml(s.title)}</span>
           </div>
@@ -2120,21 +2403,21 @@ export class NeuroBasesPracticeOverlay {
             ${wrongQuestions.length === 0 ? 'disabled' : ''}
           >${iconRotateCcw({ size: 13 })} Refazer Só as que Errei (${wrongQuestions.length})</button>
           <button type="button" id="btn-mresults-redo-full" class="mini-btn">
-            ↻ Refazer Prova Completa
+            ${iconRotateCcw({ size: 13 })} Refazer Prova Completa
           </button>
           <button type="button" id="btn-mresults-back-hub" class="mini-btn">
-            ← Voltar às Bases
+            ${iconArrowLeft({ size: 13 })} Voltar às Bases
           </button>
         </div>
 
-        <div class="exam-results-filter-bar" role="tablist">
-          <button type="button" class="exam-scope-pill ${this.resultsFilter === 'all' ? 'is-active' : ''}" data-mres-filter="all">
+        <div class="exam-results-filter-bar" role="tablist" aria-label="Filtrar questões do resultado">
+          <button type="button" role="tab" aria-selected="${this.resultsFilter === 'all' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'all' ? 'is-active' : ''}" data-mres-filter="all">
             Todas (${total})
           </button>
-          <button type="button" class="exam-scope-pill ${this.resultsFilter === 'wrong' ? 'is-active' : ''}" data-mres-filter="wrong">
+          <button type="button" role="tab" aria-selected="${this.resultsFilter === 'wrong' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'wrong' ? 'is-active' : ''}" data-mres-filter="wrong">
             Erradas (${wrongCount})
           </button>
-          <button type="button" class="exam-scope-pill ${this.resultsFilter === 'flagged' ? 'is-active' : ''}" data-mres-filter="flagged">
+          <button type="button" role="tab" aria-selected="${this.resultsFilter === 'flagged' ? 'true' : 'false'}" class="exam-scope-pill ${this.resultsFilter === 'flagged' ? 'is-active' : ''}" data-mres-filter="flagged">
             Marcadas para Revisar (${flaggedCount})
           </button>
         </div>
@@ -2143,10 +2426,16 @@ export class NeuroBasesPracticeOverlay {
       </div>
     `);
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.exam-results-filter-bar'),
+      '[data-mres-filter]',
+      { focusgroupValue: 'tablist wrap' }
+    );
+
     this.rootEl.querySelector('#btn-mresults-back-hub')?.addEventListener('click', () => {
       this.simMode = 'hub';
       this.session = null;
-      this._render({ resetBodyScroll: true });
+      this._render({ resetBodyScroll: true, focusTarget: '#bases-view-heading' });
     });
 
     this.rootEl.querySelector('#btn-mresults-redo-wrong')?.addEventListener('click', () => {
@@ -2178,8 +2467,16 @@ export class NeuroBasesPracticeOverlay {
 
     this.rootEl.querySelectorAll('[data-mres-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.resultsFilter = btn.dataset.mresFilter;
-        this._renderSimResults();
+        const nextFilter = btn.dataset.mresFilter;
+        this.resultsFilter = nextFilter;
+        const count = questions.filter((q) => {
+          const ans = answers[q.id] || null;
+          if (nextFilter === 'wrong') return Boolean(ans && !this._isQuestionCorrect(q, ans));
+          if (nextFilter === 'flagged') return isBasesQuestionFlagged(q.id);
+          return true;
+        }).length;
+        this._render({ preserveBodyScroll: true, focusTarget: `[data-mres-filter="${nextFilter}"]` });
+        announcePolite(`Filtro aplicado: ${btn.textContent?.trim()}. ${count} questão(ões) listada(s).`);
       });
     });
 
@@ -2222,9 +2519,10 @@ export class NeuroBasesPracticeOverlay {
             type="button"
             class="bases-fc-disorder-chip ${checked ? 'is-checked' : ''}"
             data-fc-did="${escapeHtml(d.id)}"
+            aria-pressed="${checked ? 'true' : 'false'}"
             style="--chip-color:${d.color}"
           >
-            <span class="bases-chip-dot" style="background:${d.color}"></span>
+            <span class="bases-chip-dot" aria-hidden="true" style="background:${d.color}"></span>
             <span>${escapeHtml(d.shortName)}</span>
           </button>
         `;
@@ -2235,20 +2533,20 @@ export class NeuroBasesPracticeOverlay {
       <div class="bases-fc-filter-bar">
         <div class="bases-fc-filter-top">
           <div class="bases-fc-source-pills" role="group" aria-label="Origem do Baralho">
-            <button type="button" class="exam-scope-pill ${this.fcDeckSource === 'all' ? 'is-active' : ''}" data-fc-src="all">
+            <button type="button" class="exam-scope-pill ${this.fcDeckSource === 'all' ? 'is-active' : ''}" data-fc-src="all" aria-pressed="${this.fcDeckSource === 'all' ? 'true' : 'false'}">
               Todas do Filtro (${allDisorderAbks.size})
             </button>
-            <button type="button" class="exam-scope-pill is-danger-pill ${this.fcDeckSource === 'wrong' ? 'is-active' : ''}" data-fc-src="wrong">
+            <button type="button" class="exam-scope-pill is-danger-pill ${this.fcDeckSource === 'wrong' ? 'is-active' : ''}" data-fc-src="wrong" aria-pressed="${this.fcDeckSource === 'wrong' ? 'true' : 'false'}">
               ${iconRotateCcw({ size: 12 })} Só Erros (${wrongInFilterCount}${wrongAbks.length > wrongInFilterCount ? ` / ${wrongAbks.length}` : ''})
             </button>
-            <button type="button" class="exam-scope-pill is-amber-pill ${this.fcDeckSource === 'flagged' ? 'is-active' : ''}" data-fc-src="flagged">
+            <button type="button" class="exam-scope-pill is-amber-pill ${this.fcDeckSource === 'flagged' ? 'is-active' : ''}" data-fc-src="flagged" aria-pressed="${this.fcDeckSource === 'flagged' ? 'true' : 'false'}">
               ${iconFlag({ size: 12 })} Só Marcadas (${flaggedInFilterCount}${flaggedAbks.length > flaggedInFilterCount ? ` / ${flaggedAbks.length}` : ''})
             </button>
           </div>
           <div class="bases-fc-quick-actions">
             <label class="bases-fc-gab-check">
               <input type="checkbox" id="chk-bases-fc-gab" ${this.fcOnlyGabarito ? 'checked' : ''} />
-              <span>★ Só Gabarito</span>
+              <span>Só Gabarito</span>
             </label>
             <button type="button" id="btn-bases-fc-prova" class="mini-btn">Da Prova</button>
             <button type="button" id="btn-bases-fc-all" class="mini-btn">Todos</button>
@@ -2314,8 +2612,8 @@ export class NeuroBasesPracticeOverlay {
         (m) => `
           <div class="bases-role-card">
             <div class="bases-role-head">
-              <span style="color:${m.color}">● ${escapeHtml(m.shortName)}</span>
-              ${m.isExamHighlight ? '<span class="bases-gab-tag">★ Gabarito</span>' : ''}
+              <span style="color:${m.color}"><span aria-hidden="true">• </span>${escapeHtml(m.shortName)}</span>
+              ${m.isExamHighlight ? '<span class="bases-gab-tag">Gabarito</span>' : ''}
             </div>
             <p>${escapeHtml(m.role)}</p>
           </div>
@@ -2369,19 +2667,19 @@ export class NeuroBasesPracticeOverlay {
       rightCardHtml = `
         <div class="bases-fc-card">
           ${scoreboardHtml}
-          <h3 class="bases-fc-prompt">Qual estrutura anatômica está apontada pela seta vermelha?</h3>
+          <h3 id="bases-fc-prompt-heading" class="bases-fc-prompt" tabindex="-1">Qual estrutura anatômica está apontada pela seta vermelha?</h3>
 
           ${
             !this.fcRevealed
               ? `
                 <div class="bases-fc-actions-row">
-                  <button type="button" id="btn-bases-fc-hint" class="mini-btn">Dica Clínica (sem spoiler)</button>
+                  <button type="button" id="btn-bases-fc-hint" class="mini-btn" aria-expanded="${this.fcHintShown ? 'true' : 'false'}">Dica Clínica (sem spoiler)</button>
                   <button type="button" id="btn-bases-fc-reveal" class="exam-primary-btn">Mostrar Resposta (Espaço)</button>
                 </div>
                 ${
                   this.fcHintShown
                     ? `
-                      <div class="bases-fc-hint-box">
+                      <div id="bases-fc-hint-box" class="bases-fc-hint-box" tabindex="-1" role="status">
                         <div><strong>Região:</strong> ${escapeHtml(st.region)}</div>
                         <div><strong>Transtorno(s):</strong> ${escapeHtml(disorderNames)}</div>
                         <div><strong>Papel clínico:</strong> ${escapeHtml(safeHint)}</div>
@@ -2391,9 +2689,9 @@ export class NeuroBasesPracticeOverlay {
                 }
               `
               : `
-                <div class="bases-fc-answer-card">
+                <div id="bases-fc-answer-card" class="bases-fc-answer-card" tabindex="-1">
                   <div class="bases-fc-answer-head">
-                    <span class="bases-swatch-lg" style="background:${st.color}"></span>
+                    <span class="bases-swatch-lg" aria-hidden="true" style="background:${st.color}"></span>
                     <div>
                       <h4>${escapeHtml(st.namePt)}</h4>
                       ${st.region ? `<div class="bases-fc-answer-en">${escapeHtml(st.region)}</div>` : ''}
@@ -2404,17 +2702,25 @@ export class NeuroBasesPracticeOverlay {
                 </div>
                 <div class="bases-selfgrade-row">
                   <button type="button" id="btn-bases-fc-miss" class="exam-primary-btn is-danger">
-                    ✕ Errei (enviar p/ Erros)
+                    ${iconClose({ size: 13 })} Errei (enviar p/ Erros)
                   </button>
                   <button type="button" id="btn-bases-fc-hit" class="exam-primary-btn is-success">
-                    ✓ Acertei (dominada)
+                    ${iconCheck({ size: 13 })} Acertei (dominada)
                   </button>
                 </div>
               `
           }
+          <div class="exam-kbd-hint-strip" aria-label="Atalhos deste flashcard">
+            <span><kbd>Espaço</kbd>/<kbd>R</kbd> revelar</span>
+            <span><kbd>H</kbd> dica</span>
+            <span><kbd>1</kbd> acertei</span>
+            <span><kbd>2</kbd> errei</span>
+            <span><kbd>F</kbd> marcar</span>
+            <span><kbd>←</kbd><kbd>→</kbd> card</span>
+          </div>
           <div class="bases-fc-nav-row">
-            <button type="button" id="btn-bases-fc-prev" class="mini-btn" ${this.fcIndex === 0 ? 'disabled' : ''}>◀ Anterior</button>
-            <button type="button" id="btn-bases-fc-next" class="mini-btn">Pular / Próximo ▶</button>
+            <button type="button" id="btn-bases-fc-prev" class="mini-btn" ${this.fcIndex === 0 ? 'disabled' : ''}>${iconChevronLeft({ size: 13 })} Anterior</button>
+            <button type="button" id="btn-bases-fc-next" class="mini-btn">Pular / Próximo ${iconChevronRight({ size: 13 })}</button>
           </div>
         </div>
       `;
@@ -2423,20 +2729,20 @@ export class NeuroBasesPracticeOverlay {
       const disorderTags = card.disordersMatching
         .map(
           (m) =>
-            `<span class="bases-mini-disorder-tag" style="border-color:${m.color}">${escapeHtml(m.shortName)}${m.isExamHighlight ? ' ★' : ''}</span>`
+            `<span class="bases-mini-disorder-tag" style="border-color:${m.color}">${escapeHtml(m.shortName)}${m.isExamHighlight ? ' · Gab.' : ''}</span>`
         )
         .join('');
 
       const feedbackBanner = this.fcPinFeedback
-        ? `<div class="bases-pin-feedback ${this.fcPinFeedback.type === 'correct' ? 'is-ok' : 'is-err'}">${escapeHtml(this.fcPinFeedback.text)}</div>`
-        : '<div class="bases-pin-feedback">Os alvos ficam transparentes por padrão: passe o mouse sobre o corte para vê-los, clique em <strong>Mostrar Alvos</strong> para exibir todos ou clique diretamente onde acredita ficar a estrutura. Erros permanecem marcados em vermelho.</div>';
+        ? `<div id="bases-pin-feedback-box" class="bases-pin-feedback ${this.fcPinFeedback.type === 'correct' ? 'is-ok' : 'is-err'}" role="status" tabindex="-1">${escapeHtml(this.fcPinFeedback.text)}</div>`
+        : '<div id="bases-pin-feedback-box" class="bases-pin-feedback" tabindex="-1">Os alvos ficam transparentes por padrão: passe o mouse sobre o corte, pressione <strong>Tab</strong> para entrar nos alvos ou clique em <strong>Mostrar Alvos</strong> (<kbd>T</kbd>). Erros permanecem marcados em vermelho.</div>';
 
       rightCardHtml = `
         <div class="bases-fc-card">
           ${scoreboardHtml}
           <div class="bases-pin-target-box">
             <div class="bases-pin-target-top">
-              <span>Aperte no alvo correspondente a:</span>
+              <span id="bases-fc-prompt-heading" tabindex="-1">Aperte no alvo correspondente a:</span>
             </div>
             <div class="bases-pin-target-title">
               <strong>${escapeHtml(st.namePt)}</strong>
@@ -2448,14 +2754,21 @@ export class NeuroBasesPracticeOverlay {
 
           ${this.fcRevealed ? `<div class="bases-role-list">${roleCardsHtml}</div>` : ''}
 
+          <div class="exam-kbd-hint-strip" aria-label="Atalhos do modo alvo">
+            <span><kbd>Tab</kbd>+<kbd>←</kbd><kbd>→</kbd> percorrer alvos</span>
+            <span><kbd>T</kbd> mostrar alvos</span>
+            <span><kbd>R</kbd> revelar local</span>
+            <span><kbd>F</kbd> marcar</span>
+            <span><kbd>←</kbd><kbd>→</kbd> estrutura</span>
+          </div>
           <div class="bases-fc-nav-row">
-            <button type="button" id="btn-bases-fc-prev" class="mini-btn" ${this.fcIndex === 0 ? 'disabled' : ''}>◀ Anterior</button>
+            <button type="button" id="btn-bases-fc-prev" class="mini-btn" ${this.fcIndex === 0 ? 'disabled' : ''}>${iconChevronLeft({ size: 13 })} Anterior</button>
             ${
               !this.fcRevealed
                 ? '<button type="button" id="btn-bases-pin-giveup" class="mini-btn">Mostrar onde fica</button>'
                 : ''
             }
-            <button type="button" id="btn-bases-fc-next" class="exam-primary-btn">Próxima Estrutura ▶</button>
+            <button type="button" id="btn-bases-fc-next" class="exam-primary-btn">Próxima Estrutura ${iconChevronRight({ size: 13 })}</button>
           </div>
         </div>
       `;
@@ -2478,19 +2791,23 @@ export class NeuroBasesPracticeOverlay {
     this._bindFlashcardFilterEvents();
 
     this.rootEl.querySelector('#btn-bases-fc-flag')?.addEventListener('click', () => {
-      toggleBasesFlashcardFlag(card.abk);
+      const nowFlagged = toggleBasesFlashcardFlag(card.abk);
       this.onProgressChanged?.();
-      this._render({ preserveBodyScroll: true });
+      announcePolite(nowFlagged ? 'Estrutura marcada para revisar.' : 'Marcação removida.');
+      this._render({ preserveBodyScroll: true, focusTarget: '#btn-bases-fc-flag' });
     });
 
     this.rootEl.querySelector('#btn-bases-fc-hint')?.addEventListener('click', () => {
       this.fcHintShown = true;
-      this._render({ preserveBodyScroll: true });
+      const dNames = card.disordersMatching.map((m) => m.shortName).join(', ');
+      announcePolite(`Dica clínica revelada. Região: ${st.region}. Transtornos: ${dNames}.`);
+      this._render({ preserveBodyScroll: true, focusTarget: '#bases-fc-hint-box' });
     });
 
     this.rootEl.querySelector('#btn-bases-fc-reveal')?.addEventListener('click', () => {
       this.fcRevealed = true;
-      this._render({ preserveBodyScroll: true });
+      announcePolite(`Estrutura revelada: ${st.namePt}. Pressione 1 para Acertei ou 2 para Errei.`);
+      this._render({ preserveBodyScroll: true, focusTarget: '#bases-fc-answer-card' });
     });
 
     this.rootEl.querySelector('#btn-bases-fc-hit')?.addEventListener('click', () => {
@@ -2524,7 +2841,8 @@ export class NeuroBasesPracticeOverlay {
         type: 'wrong',
         text: `Localização revelada: ${st.namePt}${st.region ? ` (${st.region})` : ''}.`,
       };
-      this._render({ preserveBodyScroll: true });
+      announcePolite(`Localização revelada: ${st.namePt}${st.region ? `, ${st.region}` : ''}.`);
+      this._render({ preserveBodyScroll: true, focusTarget: '#bases-pin-feedback-box' });
     });
 
     this.rootEl.querySelector('#btn-bases-fc-prev')?.addEventListener('click', () => {
@@ -2538,11 +2856,19 @@ export class NeuroBasesPracticeOverlay {
   _bindFlashcardFilterEvents() {
     const disorders = this.slicesAtlas?.disorders || [];
 
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-fc-source-pills'),
+      '[data-fc-src]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+
     this.rootEl.querySelectorAll('.exam-scope-pill[data-fc-src]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.fcDeckSource = btn.dataset.fcSrc;
+        const nextSrc = btn.dataset.fcSrc;
+        this.fcDeckSource = nextSrc;
         this._buildFlashcardDeck(false);
-        this._render({ resetBodyScroll: true });
+        this._render({ resetBodyScroll: true, focusTarget: `[data-fc-src="${nextSrc}"]` });
+        announcePolite(`Baralho alterado: ${btn.textContent?.trim()}. ${this.fcDeck.length} card(s).`);
       });
     });
 

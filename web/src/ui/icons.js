@@ -164,6 +164,12 @@ export const iconFileText = (opts) =>
     opts
   );
 
+export const iconScissors = (opts) =>
+  svgIcon(
+    '<circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><line x1="20" y1="4" x2="8.12" y2="15.88" /><line x1="14.47" y1="14.48" x2="20" y2="20" /><line x1="8.12" y1="8.12" x2="12" y2="12" />',
+    opts
+  );
+
 /**
  * Ícone fiel de bisturi cirúrgico inclinado (~28°) com parede vertical de corte
  * (`clipPath` em x=22.6) e linha vertical da incisão: ao cortar, a ponta avança

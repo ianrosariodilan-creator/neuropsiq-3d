@@ -20,7 +20,17 @@ import {
   iconRotateCcw,
 } from './icons.js';
 import { soundEngine } from '../utils/soundEngine.js';
-import { announcePolite, shouldIgnoreGlobalShortcut } from '../utils/a11y.js';
+import {
+  announcePolite,
+  applyPostRenderFocus,
+  canUseRunnerArrowStep,
+  captureFocusedControlSelector,
+  describe2dSliceZone,
+  describeRasTopography,
+  shouldIgnoreGlobalShortcut,
+  wireOptionListKeyboard,
+  wireRovingFocusGroup,
+} from '../utils/a11y.js';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -96,19 +106,31 @@ export class DailyReviewOverlay {
     };
 
     this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || document.querySelector('dialog:modal')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
         return;
       }
-      if (shouldIgnoreGlobalShortcut(e)) return;
       const item = this.queue[this.currentIndex];
       if (!item) return;
       const key = (e.key || '').toLowerCase();
 
+      if (
+        canUseRunnerArrowStep(e) &&
+        e.key === 'ArrowRight' &&
+        (item.kind === 'dsm_question' || item.kind === 'bases_question') &&
+        this.itemState.answered
+      ) {
+        e.preventDefault();
+        this._advance();
+        return;
+      }
+
+      if (shouldIgnoreGlobalShortcut(e)) return;
+
       if (item.kind === 'structure3d') {
-        if (!this.itemState.revealed && key === 'r') {
+        if (!this.itemState.revealed && (key === 'r' || e.code === 'Space')) {
           e.preventDefault();
           this.rootEl.querySelector('#btn-daily-reveal-3d')?.click();
         } else if (this.itemState.revealed && (key === '1' || key === '2')) {
@@ -116,7 +138,7 @@ export class DailyReviewOverlay {
           this.rootEl.querySelector(key === '1' ? '#btn-daily-3d-hit' : '#btn-daily-3d-miss')?.click();
         }
       } else if (item.kind === 'bases_flashcard') {
-        if (!this.itemState.revealed && key === 'r') {
+        if (!this.itemState.revealed && (key === 'r' || e.code === 'Space')) {
           e.preventDefault();
           this.rootEl.querySelector('#btn-daily-fc-reveal')?.click();
         } else if (this.itemState.revealed && (key === '1' || key === '2')) {
@@ -126,7 +148,7 @@ export class DailyReviewOverlay {
       } else if (item.kind === 'dsm_question' || item.kind === 'bases_question') {
         const isMental = item.question?.type === 'mental';
         if (isMental) {
-          if (!this.itemState.revealed && !this.itemState.answered && key === 'r') {
+          if (!this.itemState.revealed && !this.itemState.answered && (key === 'r' || e.code === 'Space')) {
             e.preventDefault();
             this.rootEl.querySelector('#btn-daily-reveal-mental')?.click();
           } else if (this.itemState.revealed && !this.itemState.answered && (key === '1' || key === '2')) {
@@ -222,12 +244,15 @@ export class DailyReviewOverlay {
       this.currentIndex += 1;
       this._resetItemState();
       this._syncCurrentItemVisuals();
-      this._render();
+      this._render({ focusTarget: '#daily-item-heading' });
+      announcePolite(`Item ${this.currentIndex + 1} de ${this.queue.length}.`);
     } else {
       this.currentIndex = this.queue.length;
       this._resetItemState();
       this._syncCurrentItemVisuals();
-      this._render();
+      this._render({ focusTarget: '#daily-results-heading' });
+      const pct = Math.round((this.hitsCount / Math.max(1, this.completedCount)) * 100);
+      announcePolite(`Revisão concluída: ${this.hitsCount} de ${this.completedCount} acertos (${pct}%).`);
     }
   }
 
@@ -325,8 +350,10 @@ export class DailyReviewOverlay {
     });
   }
 
-  _render() {
+  _render({ focusTarget = null } = {}) {
     if (!this.isOpen) return;
+
+    const autoRestoreSelector = !focusTarget ? captureFocusedControlSelector(this.rootEl) : null;
 
     if (this.queue.length === 0) {
       const summary = getDailyReviewSummary();
@@ -346,7 +373,7 @@ export class DailyReviewOverlay {
               <div class="daily-stat-label">Pranchas / Flashcards RM</div>
             </div>
           </div>
-          <div class="exam-feedback-banner is-correct">
+          <div id="daily-results-heading" class="exam-feedback-banner is-correct" tabindex="-1">
             <div class="exam-feedback-status">
               <strong>${iconCheck({ size: 15 })} Revisão em dia!</strong>
               <span>Você não tem pendências vencidas no momento.</span>
@@ -367,6 +394,7 @@ export class DailyReviewOverlay {
       this.rootEl.querySelector('#btn-daily-done-close')?.addEventListener('click', () => {
         this.close();
       });
+      applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
       return;
     }
 
@@ -374,7 +402,7 @@ export class DailyReviewOverlay {
       const pct = Math.round((this.hitsCount / Math.max(1, this.completedCount)) * 100);
       this._renderShell(
         `
-          <div class="exam-feedback-banner is-correct">
+          <div id="daily-results-heading" class="exam-feedback-banner is-correct" tabindex="-1">
             <div class="exam-feedback-status">
               <strong>${iconCheck({ size: 15 })} Sessão de Revisão Concluída</strong>
               <span>${this.hitsCount} de ${this.completedCount} acertos (${pct}%)</span>
@@ -398,6 +426,7 @@ export class DailyReviewOverlay {
       this.rootEl.querySelector('#btn-daily-finish-close')?.addEventListener('click', () => {
         this.close();
       });
+      applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
       return;
     }
 
@@ -411,6 +440,7 @@ export class DailyReviewOverlay {
     } else if (item.kind === 'bases_flashcard') {
       this._renderBasesFlashcardItem(item);
     }
+    applyPostRenderFocus(this.rootEl, focusTarget || autoRestoreSelector);
   }
 
   _renderStructure3dItem(item) {
@@ -423,14 +453,14 @@ export class DailyReviewOverlay {
             <span class="pill pill-accent">Estrutura 3D · ${escapeHtml(contextName)}</span>
             <span class="exam-counter-pill">${this.currentIndex + 1} / ${this.queue.length}</span>
           </div>
-          <p class="daily-peek-prompt">Qual é o nome anatômico da estrutura destacada com <strong>???</strong> no cérebro 3D?</p>
+          <p id="daily-item-heading" class="daily-peek-prompt" tabindex="-1">Qual é o nome anatômico da estrutura destacada com <strong>???</strong> no cérebro 3D?</p>
           <div class="daily-review-actions">
             <button type="button" id="btn-daily-reveal-3d" class="exam-primary-btn">Revelar Resposta</button>
           </div>
         </div>
       `
       : `
-        <div class="daily-peek-card">
+        <div id="daily-revealed-box" class="daily-peek-card" tabindex="-1">
           <div class="daily-peek-meta">
             <span class="pill pill-accent">${escapeHtml(item.atlas)}</span>
             <span class="exam-counter-pill">${this.currentIndex + 1} / ${this.queue.length}</span>
@@ -448,7 +478,8 @@ export class DailyReviewOverlay {
     this.rootEl.querySelector('#btn-daily-reveal-3d')?.addEventListener('click', () => {
       this.itemState.revealed = true;
       this.onActivate3dTarget?.(item, { revealed: true });
-      this._render();
+      announcePolite(`Estrutura revelada: ${item.name}. Pressione 1 para Dominada ou 2 para Revisar amanhã.`);
+      this._render({ focusTarget: '#daily-revealed-box' });
     });
 
     const grade3d = (hit) => {
@@ -469,16 +500,25 @@ export class DailyReviewOverlay {
     const q = item.question;
     const { answered, selectedLetter, isCorrect } = this.itemState;
     const optionsHtml = normalizeQuestionOptions(q)
-      .map(({ letter, text }) => {
+      .map(({ letter, text }, optIdx) => {
         const cls = ['exam-opt-wrap'];
         if (answered) {
           if (q.correctOption === letter) cls.push('is-correct-choice');
           else if (selectedLetter === letter) cls.push('is-wrong-choice');
         }
+        const suffix = answered
+          ? q.correctOption === letter && selectedLetter === letter
+            ? ' — Sua resposta, correta'
+            : q.correctOption === letter
+            ? ' — Gabarito correto'
+            : selectedLetter === letter
+            ? ' — Sua resposta, incorreta'
+            : ''
+          : '';
         return `
           <div class="${cls.join(' ')}">
-            <button type="button" class="exam-opt-btn" data-daily-letter="${letter}" ${answered ? 'disabled' : ''}>
-              <span class="exam-opt-letter">${letter}</span>
+            <button type="button" class="exam-opt-btn" data-daily-letter="${letter}" aria-label="${escapeHtml(`Alternativa ${letter}: ${text}${suffix}`)}" ${answered ? 'aria-disabled="true"' : `aria-keyshortcuts="${letter} ${optIdx + 1}"`}>
+              <span class="exam-opt-letter" aria-hidden="true">${letter}</span>
               <span class="exam-opt-text">${escapeHtml(text)}</span>
             </button>
           </div>
@@ -493,9 +533,9 @@ export class DailyReviewOverlay {
 
     const feedbackHtml = answered
       ? `
-        <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}">
+        <div id="daily-feedback-banner" class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status" tabindex="-1">
           <div class="exam-feedback-status">
-            <strong>${isCorrect ? '✓ Correta — removida do Caderno de Erros' : `✕ Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
+            <strong>${isCorrect ? 'Correta — removida do Caderno de Erros' : `Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
           </div>
         </div>
         <div class="exam-justification-box">
@@ -515,11 +555,16 @@ export class DailyReviewOverlay {
           <span class="pill pill-accent">${escapeHtml(item.exam?.title || 'DSM-5-TR')}</span>
           <span class="exam-counter-pill">Item ${this.currentIndex + 1} de ${this.queue.length}</span>
         </div>
+        <h3 id="daily-item-heading" class="visually-hidden" tabindex="-1">Item ${this.currentIndex + 1} de ${this.queue.length}</h3>
         <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
-        <div class="exam-options-list">${optionsHtml}</div>
+        <div class="exam-options-list" role="group" aria-labelledby="daily-item-heading">${optionsHtml}</div>
         ${feedbackHtml}
       `
     );
+
+    wireOptionListKeyboard(this.rootEl.querySelector('.exam-options-list'), {
+      optionSelector: '.exam-opt-btn',
+    });
 
     this.rootEl.querySelectorAll('.exam-opt-btn[data-daily-letter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -546,7 +591,7 @@ export class DailyReviewOverlay {
         if (ok) this.hitsCount += 1;
         announcePolite(ok ? `Resposta ${letter} correta.` : `Resposta ${letter} incorreta. Gabarito: ${q.correctOption}.`);
         this.onProgressChanged?.();
-        this._render();
+        this._render({ focusTarget: '#daily-feedback-banner' });
       });
     });
 
@@ -573,16 +618,25 @@ export class DailyReviewOverlay {
     let interactionHtml = '';
     if (!isMental) {
       const optionsHtml = normalizeQuestionOptions(q)
-        .map(({ letter, text: optText }) => {
+        .map(({ letter, text: optText }, optIdx) => {
           const cls = ['exam-opt-wrap'];
           if (answered) {
             if (q.correctOption === letter) cls.push('is-correct-choice');
             else if (selectedLetter === letter) cls.push('is-wrong-choice');
           }
+          const suffix = answered
+            ? q.correctOption === letter && selectedLetter === letter
+              ? ' — Sua resposta, correta'
+              : q.correctOption === letter
+              ? ' — Gabarito correto'
+              : selectedLetter === letter
+              ? ' — Sua resposta, incorreta'
+              : ''
+            : '';
           return `
             <div class="${cls.join(' ')}">
-              <button type="button" class="exam-opt-btn" data-daily-bletter="${letter}" ${answered ? 'disabled' : ''}>
-                <span class="exam-opt-letter">${letter}</span>
+              <button type="button" class="exam-opt-btn" data-daily-bletter="${letter}" aria-label="${escapeHtml(`Alternativa ${letter}: ${optText}${suffix}`)}" ${answered ? 'aria-disabled="true"' : `aria-keyshortcuts="${letter} ${optIdx + 1}"`}>
+                <span class="exam-opt-letter" aria-hidden="true">${letter}</span>
                 <span class="exam-opt-text">${escapeHtml(optText)}</span>
               </button>
             </div>
@@ -592,9 +646,9 @@ export class DailyReviewOverlay {
 
       const fbHtml = answered
         ? `
-          <div class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}">
+          <div id="daily-feedback-banner" class="exam-feedback-banner ${isCorrect ? 'is-correct' : 'is-wrong'}" role="status" tabindex="-1">
             <div class="exam-feedback-status">
-              <strong>${isCorrect ? '✓ Correta' : `✕ Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
+              <strong>${isCorrect ? 'Correta' : `Incorreta — Gabarito: ${escapeHtml(q.correctOption)}`}</strong>
             </div>
           </div>
           <div class="exam-justification-box">
@@ -607,7 +661,7 @@ export class DailyReviewOverlay {
         `
         : '';
 
-      interactionHtml = `<div class="exam-options-list">${optionsHtml}</div>${fbHtml}`;
+      interactionHtml = `<div class="exam-options-list" role="group" aria-labelledby="daily-item-heading">${optionsHtml}</div>${fbHtml}`;
     } else {
       interactionHtml = !revealed
         ? `
@@ -616,7 +670,7 @@ export class DailyReviewOverlay {
           </div>
         `
         : `
-          <div class="bases-mental-answer-box">
+          <div id="daily-revealed-box" class="bases-mental-answer-box" tabindex="-1">
             <div class="exam-just-heading">Espelho de Resposta</div>
             <div class="exam-just-body">${formatParagraphsHtml(q.mentalAnswer)}</div>
           </div>
@@ -640,6 +694,7 @@ export class DailyReviewOverlay {
         <div class="bases-split-body">
           ${sliceHtml}
           <div class="bases-question-pane">
+            <h3 id="daily-item-heading" class="visually-hidden" tabindex="-1">Item ${this.currentIndex + 1} de ${this.queue.length}</h3>
             <div class="exam-q-stem">${formatParagraphsHtml(q.stem)}</div>
             <div class="bases-q-command">${escapeHtml(q.command || '')}</div>
             ${interactionHtml}
@@ -647,6 +702,10 @@ export class DailyReviewOverlay {
         </div>
       `
     );
+
+    wireOptionListKeyboard(this.rootEl.querySelector('.exam-options-list'), {
+      optionSelector: '.exam-opt-btn',
+    });
 
     this.rootEl.querySelectorAll('.exam-opt-btn[data-daily-bletter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -668,13 +727,14 @@ export class DailyReviewOverlay {
         if (ok) this.hitsCount += 1;
         announcePolite(ok ? `Resposta ${letter} correta.` : `Resposta ${letter} incorreta. Gabarito: ${q.correctOption}.`);
         this.onProgressChanged?.();
-        this._render();
+        this._render({ focusTarget: '#daily-feedback-banner' });
       });
     });
 
     this.rootEl.querySelector('#btn-daily-reveal-mental')?.addEventListener('click', () => {
       this.itemState.revealed = true;
-      this._render();
+      announcePolite('Espelho de resposta revelado. Pressione 1 para Acertei ou 2 para Errei.');
+      this._render({ focusTarget: '#daily-revealed-box' });
     });
 
     const gradeMental = (hit) => {
@@ -706,13 +766,13 @@ export class DailyReviewOverlay {
 
     const cardBody = !revealed
       ? `
-        <p class="inspector-lead">Identifique na prancha axial MNI152 a estrutura indicada pela <strong>seta vermelha</strong>.</p>
+        <p id="daily-item-heading" class="inspector-lead" tabindex="-1">Identifique na prancha axial MNI152 a estrutura indicada pela <strong>seta vermelha</strong>.</p>
         <div class="daily-review-actions">
           <button type="button" id="btn-daily-fc-reveal" class="exam-primary-btn">Revelar Estrutura</button>
         </div>
       `
       : `
-        <div class="bases-mental-answer-box">
+        <div id="daily-revealed-box" class="bases-mental-answer-box" tabindex="-1">
           <div class="exam-just-heading">Estrutura do Atlas</div>
           <p style="font-size:16px;font-weight:700;margin:4px 0;">${escapeHtml(st.namePt || '')}</p>
           ${st.region ? `<p style="color:var(--text-secondary);margin:0;">Região: ${escapeHtml(st.region)}</p>` : ''}
@@ -738,7 +798,8 @@ export class DailyReviewOverlay {
 
     this.rootEl.querySelector('#btn-daily-fc-reveal')?.addEventListener('click', () => {
       this.itemState.revealed = true;
-      this._render();
+      announcePolite(`Estrutura revelada: ${st.namePt || 'estrutura'}. Pressione 1 para Acertei ou 2 para Errei.`);
+      this._render({ focusTarget: '#daily-revealed-box' });
     });
 
     const gradeFc = (hit) => {
@@ -756,16 +817,29 @@ export class DailyReviewOverlay {
   }
 
   _bindDailySliceEvents() {
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-slice-mod-pills'),
+      '[data-daily-smod]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+    wireRovingFocusGroup(
+      this.rootEl.querySelector('.bases-slice-viewmode-pills'),
+      '[data-daily-sview]',
+      { focusgroupValue: 'toolbar wrap' }
+    );
+
     this.rootEl.querySelectorAll('.bases-mini-seg[data-daily-smod]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.slicePhotoModality = btn.dataset.dailySmod;
-        this._render();
+        announcePolite(`Modalidade alterada para ${btn.textContent?.trim()}.`);
+        this._render({ focusTarget: `[data-daily-smod="${this.slicePhotoModality}"]` });
       });
     });
     this.rootEl.querySelectorAll('.bases-mini-seg[data-daily-sview]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.sliceViewMode = btn.dataset.dailySview;
-        this._render();
+        announcePolite(`Visualização alterada para ${btn.textContent?.trim()}.`);
+        this._render({ focusTarget: `[data-daily-sview="${this.sliceViewMode}"]` });
       });
     });
   }
@@ -801,19 +875,31 @@ export class DailyReviewOverlay {
     const showDiagram = this.sliceViewMode === 'diagram' || this.sliceViewMode === 'both';
     const isTwoCols = this.sliceViewMode === 'both';
 
+    const pt = pts[0] || null;
+    const buildArrowSrDesc = (coordKey) => {
+      if (!pt) return '';
+      const zone2d = describe2dSliceZone(pt[coordKey] ?? pt.photoXPct, pt.yPct, 'axial');
+      const rasDesc =
+        Array.isArray(pt.rasMm) && pt.rasMm.length === 3
+          ? describeRasTopography({ center: { x: pt.rasMm[0], y: pt.rasMm[1], z: pt.rasMm[2] } })
+          : '';
+      if (revealedName) return `Seta indicando ${revealedName} em ${zone2d}.`;
+      return `Seta vermelha apontando para ${zone2d}${rasDesc ? ` (${rasDesc})` : ''}.`;
+    };
+
     const viewSwitchHtml = `
-          <div class="bases-slice-view-pills" role="group" aria-label="Visualização do Corte">
-            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'photo' ? 'is-active' : ''}" data-daily-sview="photo">Corte</button>
-            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'both' ? 'is-active' : ''}" data-daily-sview="both">Corte + Atlas</button>
-            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'diagram' ? 'is-active' : ''}" data-daily-sview="diagram">Atlas</button>
+          <div class="bases-slice-view-pills bases-slice-viewmode-pills" role="group" aria-label="Visualização do Corte">
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'photo' ? 'is-active' : ''}" data-daily-sview="photo" aria-pressed="${this.sliceViewMode === 'photo' ? 'true' : 'false'}">Corte</button>
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'both' ? 'is-active' : ''}" data-daily-sview="both" aria-pressed="${this.sliceViewMode === 'both' ? 'true' : 'false'}">Corte + Atlas</button>
+            <button type="button" class="bases-mini-seg ${this.sliceViewMode === 'diagram' ? 'is-active' : ''}" data-daily-sview="diagram" aria-pressed="${this.sliceViewMode === 'diagram' ? 'true' : 'false'}">Atlas</button>
           </div>`;
 
     const modControlHtml = lockedBeforeReveal
       ? `<span class="bases-slice-mod-badge">${photoCaption}</span>${viewSwitchHtml}`
       : `
           <div class="bases-slice-view-pills bases-slice-mod-pills" role="group" aria-label="Modalidade da Imagem">
-            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 't1' ? 'is-active' : ''}" data-daily-smod="t1">RM T1</button>
-            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 'opt3' ? 'is-active' : ''}" data-daily-smod="opt3">Post-Mortem</button>
+            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 't1' ? 'is-active' : ''}" data-daily-smod="t1" aria-pressed="${this.slicePhotoModality === 't1' ? 'true' : 'false'}">RM T1</button>
+            <button type="button" class="bases-mini-seg ${this.slicePhotoModality === 'opt3' ? 'is-active' : ''}" data-daily-smod="opt3" aria-pressed="${this.slicePhotoModality === 'opt3' ? 'true' : 'false'}">Post-Mortem</button>
           </div>
           ${viewSwitchHtml}`;
 
@@ -823,7 +909,7 @@ export class DailyReviewOverlay {
               <figcaption>${photoCaption}</figcaption>
               <div class="bases-slice-card-body">
                 <div class="bases-slice-stage" ${stageStyle}>
-                  <img src="${photoUrl}" alt="Corte axial ${photoCaption}" />
+                  <img src="${photoUrl}" alt="${escapeHtml(`Corte axial ${photoCaption}. ${buildArrowSrDesc('photoXPct')}`)}" />
                   <div class="bases-marker-layer">${buildArrows('photoXPct')}</div>
                 </div>
               </div>
@@ -836,7 +922,7 @@ export class DailyReviewOverlay {
               <figcaption>Atlas Seccional</figcaption>
               <div class="bases-slice-card-body">
                 <div class="bases-slice-stage" ${stageStyle}>
-                  <img src="${resolveAsset(sl.diagram)}" alt="Diagrama anatômico seccional" />
+                  <img src="${resolveAsset(sl.diagram)}" alt="${escapeHtml(`Diagrama anatômico seccional. ${buildArrowSrDesc('diagramXPct')}`)}" />
                   <div class="bases-marker-layer">${buildArrows('diagramXPct')}</div>
                 </div>
               </div>

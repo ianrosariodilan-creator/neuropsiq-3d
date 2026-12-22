@@ -547,3 +547,177 @@ export function shouldIgnoreGlobalShortcut(e, { allowInButtons = false } = {}) {
 
   return false;
 }
+
+const FOCUS_DATA_ATTRS = [
+  'data-scope-id',
+  'data-mscope-id',
+  'data-track-id',
+  'data-res-filter',
+  'data-mres-filter',
+  'data-q-idx',
+  'data-mq-idx',
+  'data-letter',
+  'data-mletter',
+  'data-strike-letter',
+  'data-mstrike',
+  'data-daily-letter',
+  'data-daily-bletter',
+  'data-fc-plane',
+  'data-smod',
+  'data-sview',
+  'data-daily-smod',
+  'data-daily-sview',
+  'data-fc-src',
+  'data-fc-did',
+  'data-launch-tab',
+  'data-exam-id',
+  'data-mrot-id',
+  'data-open-qidx',
+  'data-mopen-qidx',
+  'data-peek-sid',
+];
+
+function escapeCssAttrValue(value) {
+  return String(value ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/**
+ * Captura um seletor estável para restaurar o foco após re-renderização via innerHTML.
+ */
+export function captureFocusedControlSelector(rootEl) {
+  if (typeof document === 'undefined' || !rootEl) return null;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !rootEl.contains(active)) return null;
+
+  if (active.id) {
+    return `#${escapeCssAttrValue(active.id)}`;
+  }
+
+  const pinAbk = active.getAttribute('data-pin-abk');
+  const pinIdx = active.getAttribute('data-pin-idx');
+  if (pinAbk !== null && pinIdx !== null) {
+    return `.bases-pin-dot[data-pin-abk="${escapeCssAttrValue(pinAbk)}"][data-pin-idx="${escapeCssAttrValue(pinIdx)}"]:not([aria-hidden="true"])`;
+  }
+
+  for (const attr of FOCUS_DATA_ATTRS) {
+    const val = active.getAttribute(attr);
+    if (val !== null) {
+      const classPrefix = active.classList.contains('exam-view-res-btn')
+        ? '.exam-view-res-btn'
+        : active.classList.contains('exam-start-btn')
+        ? '.exam-start-btn'
+        : active.classList.contains('bases-view-res-btn')
+        ? '.bases-view-res-btn'
+        : active.classList.contains('bases-start-rot-btn')
+        ? '.bases-start-rot-btn'
+        : '';
+      return `${classPrefix}[${attr}="${escapeCssAttrValue(val)}"]`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Move ou restaura foco após re-renderização. Aceita seletor CSS ou array ordenado de seletores.
+ */
+export function applyPostRenderFocus(rootEl, focusTarget) {
+  if (typeof window === 'undefined' || !rootEl || !focusTarget) return;
+  const selectors = Array.isArray(focusTarget) ? focusTarget : [focusTarget];
+
+  window.requestAnimationFrame(() => {
+    for (const sel of selectors) {
+      if (!sel || typeof sel !== 'string') continue;
+      let el = null;
+      try {
+        el = rootEl.querySelector(sel);
+      } catch {
+        el = null;
+      }
+      if (!el || el.hidden || el.disabled) continue;
+      if (el.getAttribute('aria-hidden') === 'true') continue;
+      if (
+        /^H[1-6]$|^DIV$|^SECTION$|^ARTICLE$|^P$/.test(el.tagName) &&
+        !el.hasAttribute('tabindex')
+      ) {
+        el.setAttribute('tabindex', '-1');
+      }
+      focusElementSafely(el);
+      return;
+    }
+  });
+}
+
+/**
+ * Navegação vertical por setas (↑/↓/Home/End) entre alternativas de questão
+ * e tecla X / Delete / Backspace para riscar/descartar a alternativa focada.
+ */
+export function wireOptionListKeyboard(
+  container,
+  { optionSelector = '.exam-opt-btn', onEliminate = null } = {}
+) {
+  if (!container || rovingBound.has(container)) return;
+  rovingBound.add(container);
+
+  container.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target instanceof Element ? e.target.closest(optionSelector) : null;
+    if (!target || !container.contains(target)) return;
+
+    const options = Array.from(container.querySelectorAll(optionSelector)).filter(
+      (el) => !el.hidden && !el.disabled
+    );
+    const idx = options.indexOf(target);
+    if (idx === -1) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      if (options.length < 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+      let nextIdx = idx;
+      if (e.key === 'ArrowDown') nextIdx = (idx + 1) % options.length;
+      else if (e.key === 'ArrowUp') nextIdx = (idx - 1 + options.length) % options.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = options.length - 1;
+      options[nextIdx]?.focus();
+      return;
+    }
+
+    const low = (e.key || '').toLowerCase();
+    if (
+      typeof onEliminate === 'function' &&
+      (low === 'x' || e.key === 'Delete' || e.key === 'Backspace') &&
+      target.getAttribute('aria-disabled') !== 'true'
+    ) {
+      const letter =
+        target.dataset.letter ||
+        target.dataset.mletter ||
+        target.dataset.dailyLetter ||
+        target.dataset.dailyBletter ||
+        null;
+      if (letter) {
+        e.preventDefault();
+        e.stopPropagation();
+        onEliminate(letter, target);
+      }
+    }
+  });
+}
+
+/**
+ * Determina se ArrowLeft / ArrowRight podem avançar ou voltar questão/card
+ * sem conflitar com campos de texto, toolbars, tablists, sliders ou miras do corte.
+ */
+export function canUseRunnerArrowStep(e) {
+  if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target) return true;
+  if (
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [focusgroup], [role="toolbar"], [role="tablist"], [role="slider"], .bases-marker-layer, canvas[data-a11y-canvas]'
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
